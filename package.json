@@ -1,0 +1,12 @@
+{
+  "name": "copilot-focus",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1",
+    "preview:test": "node test-support/ui-fixture.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

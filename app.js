@@ -1,0 +1,389 @@
+import { createPromptPanel } from "./prompts.js";
+import { createSettingsPanel } from "./settings-ui.js";
+
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
+if (token) sessionStorage.setItem("focus-arcade-token", token);
+history.replaceState(null, "", location.pathname);
+let state;
+let selectedId;
+let selected;
+let familyKey = "";
+let messageKey = "";
+let loading = 0;
+let refreshing = false;
+let sending = false;
+let pendingState;
+let draftTimer;
+let lastConversationFetch = 0;
+let conversationRequest;
+let noticeSource;
+let conversationControlsUnavailable = false;
+let minimumSettingsRevision = 0;
+const drafts = new Map();
+const promptPanel = createPromptPanel({
+    request: input => api("prompts", input),
+    isLocked: () => sending,
+    onSending: value => {
+        sending = value;
+        $("message").disabled = value || conversationControlsUnavailable;
+        $("send").disabled = value || conversationControlsUnavailable || !$("message").value.trim();
+    },
+    onSent: id => {
+        notice("Prompt accepted by the selected chat as you.");
+        if (id === selectedId) void refreshConversation();
+    },
+});
+const settingsPanel = createSettingsPanel({
+    request: input => api("settings", input),
+    onSaved: settings => {
+        minimumSettingsRevision = settings.revision;
+        promptPanel.setBlocked(true);
+        void refresh();
+    },
+});
+
+function node(tag, className = "", text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+}
+function notice(text, error = false, source = "action") {
+    noticeSource = source;
+    $("notice").textContent = text;
+    $("notice").classList.toggle("error", error);
+}
+async function api(action, input = {}) {
+    const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-Focus-Token": token }, body: JSON.stringify({ action, input }) });
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error(data.error || `Request failed (${response.status}).`), { code: data.code });
+    return data;
+}
+function minutes(value) { return value < 1 ? "<1 min" : `${Math.ceil(value)} min`; }
+function estimatedMinutes(value) { return value < 1 ? "<1 min" : `~${minutes(value)}`; }
+function time(value) { return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function status(item) { return ({ busy: "Working", idle: "Idle", attention: "Waiting for you", unknown: "Unknown" })[item.status] || "Unknown"; }
+function bindChatLink(element, item) {
+    if (!item?.appUrl?.startsWith("ghapp://sessions/")) {
+        element.removeAttribute("href");
+        element.setAttribute("aria-disabled", "true");
+        element.title = "Native chat link unavailable.";
+        return;
+    }
+    element.href = item.appUrl;
+    element.target = "_blank";
+    element.rel = "noopener noreferrer";
+    element.removeAttribute("aria-disabled");
+}
+function refreshConversation() {
+    const id = selectedId;
+    if (conversationRequest?.id === id) return conversationRequest.promise;
+    lastConversationFetch = Date.now();
+    const promise = loadConversation().catch(error => {
+        if (id !== selectedId) return;
+        notice(error.message, true, "conversation");
+        if (error.code === "app_tools_unavailable") {
+            conversationControlsUnavailable = true;
+            $("message").disabled = true;
+            $("send").disabled = true;
+            $("delivery-note").textContent = "Reply in Open chat. Messaging is unavailable here; your draft is kept.";
+            $("chat-source").textContent = "Conversation available in native chat";
+            if (!messageKey) $("conversation").textContent = "Use Open chat to read and reply to this session.";
+        }
+    }).finally(() => {
+        if (conversationRequest?.promise === promise) conversationRequest = null;
+    });
+    conversationRequest = { id, promise };
+    return promise;
+}
+function saveDraft(id, message) {
+    return api("draft", { sessionId: id, message }).catch(error => notice(`Draft not saved: ${error.message}`, true));
+}
+async function selectSession(id) {
+    if (sending) return;
+    const sequence = ++loading;
+    clearTimeout(draftTimer);
+    if (selectedId) {
+        drafts.set(selectedId, $("message").value);
+        await saveDraft(selectedId, $("message").value);
+    }
+    if (sequence !== loading || sending) return;
+    selected = state.family.find(item => item.id === id);
+    if (!selected) return;
+    selectedId = id;
+    promptPanel.select(id);
+    conversationControlsUnavailable = false;
+    bindChatLink($("open-chat"), selected);
+    $("chat-title").textContent = selected.name;
+    $("chat-header").hidden = id === state.choice?.sessionId;
+    $("message").setAttribute("aria-label", `Message ${selected.name}`);
+    $("message").value = drafts.get(id) || "";
+    $("message").disabled = false;
+    $("send").disabled = !$("message").value.trim();
+    const native = id === state.hostSessionId;
+    $("composer-label").textContent = native ? "Reply" : "Message agent";
+    $("send").textContent = native ? "Send" : "Send relay";
+    $("delivery-note").textContent = native
+        ? "Sent as you."
+        : "Agent relay, not a reply as you.";
+    messageKey = "";
+    $("conversation").textContent = "Loading conversation…";
+    $("links").replaceChildren();
+    renderFamily();
+    try {
+        if (!drafts.has(id)) {
+            const draft = await api("draft", { sessionId: id });
+            if (sequence !== loading || id !== selectedId) return;
+            if (!drafts.has(id) && !$("message").value) {
+                $("message").value = draft.message;
+                drafts.set(id, draft.message);
+                $("send").disabled = !draft.message.trim();
+            }
+        }
+        await refreshConversation();
+    } catch (error) { if (id === selectedId) notice(error.message, true, "conversation"); }
+}
+function renderFamily() {
+    const key = JSON.stringify([state.family, selectedId, state.choice?.sessionId]);
+    if (key === familyKey) return;
+    familyKey = key;
+    $("family").replaceChildren();
+    $("family-count").textContent = state.family.length;
+    for (const item of state.family) {
+        const row = node("div", "family-row");
+        row.style.setProperty("--depth", item.depth);
+        const button = node("button", `family-select${item.id === selectedId ? " selected" : ""}`);
+        button.setAttribute("aria-pressed", String(item.id === selectedId));
+        button.setAttribute("aria-label", `${item.name}, ${status(item)}${item.id === state.choice.sessionId ? ", up next" : ""}`);
+        button.dataset.status = item.status;
+        button.title = item.name;
+        button.append(node("i", `status-dot ${item.status}`), node("span", "family-name", item.name));
+        if (item.id === state.choice.sessionId) button.append(node("span", "recommended-marker", "Next"));
+        button.append(node("span", "family-state", status(item)));
+        button.onclick = () => selectSession(item.id).catch(error => notice(error.message, true));
+        const open = node("a", "icon-button family-open", "↗");
+        open.title = `Open ${item.name}`;
+        open.setAttribute("aria-label", `Open chat: ${item.name}`);
+        bindChatLink(open, item);
+        row.append(button, open);
+        $("family").append(row);
+    }
+}
+function linkify(element, text) {
+    const pattern = /(?:https?:\/\/|ghapp:\/\/)[^\s<>"'`]+/g;
+    let start = 0;
+    for (const match of text.matchAll(pattern)) {
+        element.append(document.createTextNode(text.slice(start, match.index)));
+        let raw = match[0].replace(/[.,;:!?]+$/, "");
+        while (raw.endsWith(")") && (raw.match(/\)/g)?.length || 0) > (raw.match(/\(/g)?.length || 0)) raw = raw.slice(0, -1);
+        const anchor = node("a", "", raw);
+        anchor.href = raw; anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
+        element.append(anchor, document.createTextNode(match[0].slice(raw.length)));
+        start = match.index + match[0].length;
+    }
+    element.append(document.createTextNode(text.slice(start)));
+}
+async function loadConversation() {
+    if (!selectedId) return;
+    const id = selectedId;
+    const data = await api("conversation", { sessionId: id });
+    if (id !== selectedId) return;
+    lastConversationFetch = Date.now();
+    if (conversationControlsUnavailable) {
+        conversationControlsUnavailable = false;
+        $("message").disabled = sending;
+        $("send").disabled = sending || !$("message").value.trim();
+        $("delivery-note").textContent = id === state.hostSessionId
+            ? "Sent as you."
+            : "Agent relay, not a reply as you.";
+    }
+    if (noticeSource === "conversation") notice("");
+    $("chat-source").textContent = data.source === "indexed"
+        ? "Indexed history · may lag live chat"
+        : "Live conversation";
+    $("chat-source").title = data.indexedAt ? `Latest indexed turn: ${new Date(data.indexedAt).toLocaleString()}` : "";
+    const key = JSON.stringify(data);
+    if (key === messageKey) return;
+    messageKey = key;
+    const container = $("conversation");
+    const bottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    container.replaceChildren();
+    if (!data.available || !data.messages.length) {
+        container.append(node("p", "muted", data.note || "No readable history is available. Open the live chat."));
+    }
+    for (const message of data.messages) {
+        const block = node("article", `message ${message.role}`);
+        const label = node("div", "message-label", message.role === "user" ? "You" : "Copilot");
+        if (message.timestamp) label.append(node("span", "message-time", new Date(message.timestamp).toLocaleString()));
+        const content = node("div", "message-content");
+        linkify(content, message.content);
+        block.append(label, content);
+        container.append(block);
+    }
+    if (bottom) container.scrollTop = container.scrollHeight;
+    $("links").replaceChildren();
+    $("link-count").textContent = data.links.length;
+    $("link-count").hidden = !data.links.length;
+    if (!data.links.length) $("links").append(node("p", "muted", "No links in the available conversation history."));
+    for (const link of data.links) {
+        const anchor = node("a", "link-card", link.label);
+        anchor.href = link.url; anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
+        anchor.append(node("small", "", link.url));
+        $("links").append(anchor);
+    }
+}
+function showCalendar(calendar) {
+    if (!calendar?.known) {
+        $("calendar-label").textContent = "Calendar unavailable";
+        $("calendar-detail").textContent = "Time budget unknown. Check source status below.";
+    } else if (calendar.inMeeting) {
+        $("calendar-label").textContent = `Busy until ${time(calendar.busyUntil)}`;
+        $("calendar-detail").textContent = "Recommendations are for after your current event.";
+    } else {
+        $("calendar-label").textContent = calendar.noBusyEventInWindow ? "Calendar clear for 24 hours" : `${minutes(Math.max(0, (calendar.freeUntil - Date.now()) / 60000))} free · next event ${time(calendar.freeUntil)}`;
+        $("calendar-detail").textContent = `Checked ${time(calendar.checkedAt)}. Free, cancelled and declined events are excluded.`;
+    }
+    $("calendar-label").title = $("calendar-detail").textContent;
+}
+async function applyState(next, force = false) {
+    if (next.settings && next.settings.revision < minimumSettingsRevision) return;
+    settingsPanel.render(next);
+    showCalendar(next.calendar);
+    const errors = Object.entries(next.errors || {}).map(([source, message]) => `${source}: ${message}`);
+    if (next.stale) errors.unshift("Monitoring state is stale. No new recommendation is being presented as current.");
+    $("source-errors").hidden = !errors.length;
+    $("source-errors").textContent = errors.join("\n");
+    $("monitor-status").textContent = next.settingsPending ? "Applying settings..." : next.phase === "waiting_for_app" ? "Waiting for Copilot" : next.stale ? "Monitor disconnected" : next.phase === "analyzing" ? "Analyzing changes…" : next.phase === "starting" ? "Starting monitor…" : "Monitoring";
+    $("coverage").textContent = `${next.monitoredCount || 0} sessions monitored`;
+    $("coverage").title = `${next.historyCount || 0} with recent indexed context; ${next.missingReplyCount || 0} without an indexed reply.`;
+    $("last-update").textContent = next.updatedAt ? `Updated ${time(next.sourceUpdatedAt || next.updatedAt)}` : "";
+    if (next.phase === "waiting_for_app" && !$("empty-state").hidden) {
+        $("empty-title").textContent = "Waiting for Copilot session controls";
+        $("empty-description").textContent = "Focus needs an app-connected monitor; an idle chat is enough. A standalone canvas cannot provide desktop session controls. Cached data is not current.";
+    }
+    if (next.stale) {
+        promptPanel.setBlocked(true);
+        if (state?.choice) $("recommendation-label").textContent = "Last recommendation · not current";
+        return;
+    }
+    const familyChanged = state?.choice?.rootId !== next.choice?.rootId;
+    const recommendationChanged = state?.choice?.sessionId !== next.choice?.sessionId;
+    const draftActive = sending || promptPanel.hasDraft() || !!$("message").value.trim() || document.activeElement === $("message");
+    if (!force && state?.choice && (familyChanged || recommendationChanged) && draftActive) {
+        pendingState = next;
+        $("recommendation-label").textContent = "Previous recommendation";
+        promptPanel.setBlocked(!next.family?.some(item => item.id === selectedId));
+        $("pending-switch").hidden = false;
+        $("pending-switch").querySelector("span").textContent = next.choice ? "A new item needs you. Your draft is safe." : "This request cleared. Your draft is safe.";
+        return;
+    }
+    pendingState = null;
+    $("pending-switch").hidden = true;
+    state = next;
+    promptPanel.setBlocked(false);
+    $("empty-state").hidden = !!next.choice;
+    $("focus-content").hidden = !next.choice;
+    if (!next.choice) {
+        promptPanel.select(null);
+        $("empty-title").textContent = next.settingsPending ? "Applying Focus settings" : next.statistics?.included.total === 0 ? "No sessions included" : next.phase === "analyzing" ? "Checking updated work" : next.missingReplyCount ? "Some session context is missing" : "No pending action found";
+        $("empty-description").textContent = next.settingsPending ? "Waiting for the monitor to apply your selections and ranking guidance."
+            : next.statistics?.included.total === 0 ? "Choose sessions in Settings to include them in Focus."
+            : next.phase === "analyzing"
+            ? next.ai?.pendingCount ? `Ranking ${next.ai.pendingCount} updated session${next.ai.pendingCount === 1 ? "" : "s"}. Live requests appear without waiting for AI.`
+                : "Refreshing conversation evidence. Live requests appear without waiting for AI."
+            : next.missingReplyCount ? `${next.missingReplyCount} session${next.missingReplyCount === 1 ? " has" : "s have"} no indexed reply to assess. Native chat may have newer work. Focus keeps checking.`
+                : "No confirmed decision or deliverable awaiting review. Focus keeps checking for changes.";
+        return;
+    }
+    const item = next.family.find(value => value.id === next.choice.sessionId);
+    bindChatLink($("open-recommended"), item);
+    $("recommended-name").textContent = item?.name || "Session";
+    $("recommendation-label").textContent = next.choice.explicit ? "Needs you" : "Up next";
+    $("estimate").textContent = estimatedMinutes(next.choice.minutes);
+    $("estimate").title = `${next.choice.effort} effort · estimated reading, action and switching time`;
+    $("reason").textContent = next.choice.reason;
+    $("next-action").textContent = next.choice.nextAction;
+    $("costs").textContent = `${next.choice.source} · ${next.choice.confidence} confidence · ${next.choice.effort} effort. Read ${estimatedMinutes(next.choice.readingMinutes)}, act ${estimatedMinutes(next.choice.actionMinutes)}, switch ${next.choice.switchMinutes ? estimatedMinutes(next.choice.switchMinutes) : "0 min"}.`;
+    $("window-note").hidden = next.choice.fits !== false;
+    $("window-note").textContent = next.calendar?.inMeeting ? "For after your current event." : "Longer than your current free window.";
+    $("reviewed").hidden = next.choice.explicit;
+    renderFamily();
+    if (familyChanged || recommendationChanged || !next.family.some(value => value.id === selectedId)) {
+        void selectSession(next.choice.sessionId).catch(error => notice(error.message, true, "conversation"));
+    } else if (Date.now() - lastConversationFetch > 10000) void refreshConversation();
+}
+async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    $("refresh").disabled = true;
+    try { await applyState(await api("focus_state")); }
+    catch (error) {
+        promptPanel.setBlocked(true);
+        $("monitor-status").textContent = "Connection error";
+        $("source-errors").hidden = false;
+        $("source-errors").textContent = error.message;
+    }
+    finally { refreshing = false; $("refresh").disabled = false; }
+}
+$("refresh").onclick = refresh;
+for (const tab of ["chat", "links"]) $(`tab-${tab}`).onclick = () => {
+    $("conversation").hidden = tab !== "chat";
+    $("links").hidden = tab !== "links";
+    for (const name of ["chat", "links"]) {
+        $(`tab-${name}`).classList.toggle("active", tab === name);
+        $(`tab-${name}`).setAttribute("aria-pressed", String(tab === name));
+    }
+};
+async function feedback(action) {
+    if (!state?.choice) return;
+    try {
+        await api("focus_feedback", { sessionId: state.choice.sessionId, evidence: state.choice.evidence, action });
+        await refresh();
+    } catch (error) { notice(error.message, true); }
+}
+$("reviewed").onclick = () => feedback("reviewed");
+$("snooze").onclick = () => feedback("snooze");
+$("switch-now").onclick = async () => {
+    if (!pendingState || sending) return;
+    const next = pendingState;
+    if (selectedId) await saveDraft(selectedId, $("message").value);
+    await applyState(next, true);
+};
+$("message").oninput = () => {
+    drafts.set(selectedId, $("message").value);
+    $("send").disabled = sending || !$("message").value.trim();
+    clearTimeout(draftTimer);
+    const id = selectedId, message = $("message").value;
+    draftTimer = setTimeout(() => { void saveDraft(id, message); }, 500);
+};
+$("message").onkeydown = event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); $("composer").requestSubmit(); }
+};
+$("composer").onsubmit = async event => {
+    event.preventDefault();
+    if (sending || conversationControlsUnavailable || !selectedId || !$("message").value.trim()) return;
+    const id = selectedId, message = $("message").value;
+    let accepted = false;
+    clearTimeout(draftTimer);
+    sending = true;
+    promptPanel.sync();
+    $("send").disabled = true;
+    $("message").disabled = true;
+    try {
+        const result = await api("send_message", { sessionId: id, message, requestId: crypto.randomUUID() });
+        accepted = true;
+        drafts.set(id, ""); $("message").value = ""; await saveDraft(id, "");
+        notice(result.delivery === "native" ? "Message accepted by this chat." : "Agent relay accepted. Read its reply in the native chat.");
+        await loadConversation();
+    } catch (error) {
+        notice(accepted ? `Message accepted, but the conversation could not refresh: ${error.message}`
+            : `Delivery not confirmed: ${error.message} Check the native chat before retrying. Draft kept.`, true);
+    }
+    finally { sending = false; $("message").disabled = conversationControlsUnavailable; $("send").disabled = conversationControlsUnavailable || !$("message").value.trim(); promptPanel.sync(); }
+};
+async function tick() {
+    await refresh();
+    setTimeout(tick, 1000);
+}
+tick();

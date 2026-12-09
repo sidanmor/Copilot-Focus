@@ -1,0 +1,263 @@
+# Focus
+
+A personal Copilot canvas that shows one session needing attention, with its
+parent and nested sessions. Uses documented Copilot theme tokens, not an arcade
+dashboard. The canvas keeps its original `focus-arcade` ID for existing panels.
+
+## Install
+
+Requires Copilot Desktop with canvas extensions, a signed-in Copilot CLI available
+on `PATH` (or `COPILOT_CLI_PATH`), and Node.js 22 or later. No npm dependencies
+are required.
+
+```powershell
+git clone https://github.com/sidanmor/Copilot-Focus.git
+Set-Location .\Copilot-Focus
+.\install.ps1
+```
+
+The installer updates the user extensions `focus-arcade` and
+`next-prompt-suggestions`, preserving their IDs and existing artifacts, drafts,
+locks and other runtime data. It installs only runtime source files, not tests,
+Git metadata or private local data. `-WhatIf` previews installation.
+If you already maintain custom changes in those extensions, back them up before
+installing; their source files are updated. Do not enable another project/plugin
+copy of the suggestions engine at the same time.
+
+Reload extensions in existing sessions, or restart Copilot Desktop, then open
+**Focus** from Canvases. Other loaded runtimes do not hot-reload when this session
+reloads. An older monitor cannot apply these settings: updated Focus explicitly
+withholds recommendations until a current monitor takes over. Suggestion cards
+in a newly loaded provider appear after its next naturally completed answer.
+Neither installation nor opening Focus sends messages or approves requests.
+
+## Statistics and selection settings
+
+A compact top toolbar shows Working, Waiting, Review, Postponed and Idle counts,
+plus Unknown when needed. It defaults to **All**, with an **Included** switch.
+Counts include individual nested sessions. Working/Idle reflect native activity;
+Waiting covers input, plan, trust and error attention states. Review counts
+current, unreviewed AI-confirmed included work, not every completed reply.
+Postponed means snoozed in Focus, not excluded. Review and Postponed can overlap
+native states, so counts should not be added together. Excluded sessions are not
+analyzed to guess their review status. Stale or pending-settings counts show `-`.
+
+**Settings** contains the complete accessible session tree with checkboxes.
+Parent checkboxes control their descendants; mixed parents are indeterminate.
+Individual children can be included under an excluded parent. New sessions are
+checked by default, new children inherit their parent's saved inclusion, and
+changing the default never rewrites existing selections. Excluded ancestors can
+still appear as navigation context for an included child; they are not candidates.
+
+Selection guidance accepts up to 2,000 characters of soft AI ranking preferences,
+for example "Prefer finishing the current project; before meetings favor quick
+decisions." It does not change code, grant permissions, create tasks, or override
+exclusions, snoozes, evidence requirements and approval safeguards. Focus remains
+hybrid: AI estimates attention/priority/effort; deterministic code chooses one
+eligible session using time fit, reading time, context-switch cost and quick
+waiting requests.
+
+Settings are shared across this user's loaded Focus instances. Writes are atomic,
+serialized with a process-lifetime OS socket lock, and revision-checked so stale
+views cannot overwrite another view. Unsaved guidance is kept on conflict.
+Guidance changes invalidate cached assessments and fence late results.
+Exclusions apply before Focus history queries and model calls; the model never
+receives excluded transcripts in new ranking requests. Already submitted inference
+cannot be recalled; its excluded or obsolete results are discarded.
+
+## Integrated next prompts
+
+The selected session's prompt cards appear directly above the composer. This
+includes nested sessions, not just the conversation hosting the canvas:
+
+- Automatic zero-to-three suggestions after natural interactive/plan completion,
+  or Autopilot `task_complete`; no generation merely because an agent is idle.
+- Click a card to send its exact prompt **as you to its owning native session**.
+  Edit accepts up to 1,500 characters, preserving exact submitted text.
+  Copy never submits or generates.
+- **Options > More ideas** appends distinct cards up to six, retaining existing
+  IDs and edit drafts. Regenerate replaces the set; Retry handles generation
+  errors. Empty/error append attempts preserve the existing cards.
+- **Auto** is session-local. Manual regeneration remains available after
+  completion with Auto off. New activity cancels generation and invalidates cards.
+
+Focus reuses the vendored MIT engine from
+[copilot-next-prompt-suggestions](https://github.com/sidanmor/copilot-next-prompt-suggestions).
+See [provider/NOTICE.md](provider/NOTICE.md) and [provider/LICENSE](provider/LICENSE).
+Its original canvas and `/next-prompts` command remain available as another view.
+Both views share the same controller and generator; Focus does not generate
+duplicate suggestions. A Focus-connected provider suppresses automatic opening
+of its separate panel for that provider lifetime.
+
+Each loaded native session advertises an authenticated loopback provider under
+`$COPILOT_HOME/extension-data/next-prompt-suggestions/providers/`.
+Focus proxies only the exact selected session's service, with provider identity,
+session identity, revision and duplicate-click validation. Provider credentials
+stay server-side, redirects/non-loopback targets are rejected, and uncertain
+submissions are never automatically retried. A missing provider is an explicit
+reload requirement, never a fallback to another session's prompts. Providers do
+not bootstrap suggestions from an assumed-completed old transcript.
+
+The engine's tool-free worker is separate from Focus's attention model and may
+consume additional Copilot credits. Focus exclusions control attention ranking,
+not the independent native session's Auto setting.
+
+## Continuous attention
+
+The eager user extension elects one monitor using a user-specific loopback TCP
+lock. Only a runtime with the registered desktop roster and status tools can
+become the monitor. Standalone canvases follow its atomically published state;
+they do not each run an AI scheduler or claim the lock without desktop access.
+The monitor releases leadership when those tools disappear, and pending AI
+results are fenced from overwriting its successor. The OS also releases the lock
+on process exit.
+Monitoring starts immediately. During startup, an updated follower briefly retries
+an older monitor's handoff more frequently, without running a second scheduler.
+
+Monitoring continues with the panel hidden or closed while an app-connected
+Copilot runtime with this extension is alive. Its chat can be idle; no agent turn
+is required. A standalone canvas runtime alone is not sufficient: the public
+canvas SDK does not supply the desktop app's session controls. No monitoring is
+possible after the app and all capable runtimes shut down.
+
+Live sessions are checked about every five seconds, indexed conversation context
+every ten seconds or a roster/status change, and calendar availability every five
+minutes. Hosting-session message events wake the monitor immediately. History,
+calendar and waiting-request details load independently: a slow source does not
+delay live requests or the next roster poll. Calendar boundaries are recomputed
+between fetches. Only start/end, availability,
+cancellation and response fields are requested, not meeting contents.
+Free/cancelled/declined events do not block availability. Truncated or failed
+calendar results mean **unknown**, not an invented time budget.
+
+Desktop session tools belong to the attached app, not the extension itself.
+Focus checks their current registration, initializes an unbuilt tool set through
+the SDK, and uses the registered names. If the app removes those tools, Focus
+releases monitoring to another capable instance. A canvas-only follower does
+not mark another monitor's fresh data stale just because its own tools are
+absent. If no capable monitor is available, Focus shows **Waiting for Copilot**
+and cached data is not presented as current. A paused or failed read never refreshes the source timestamp;
+denied or uncertain message sends are never retried automatically.
+
+A separate, tool-less Copilot SDK worker estimates which user action is pending,
+priority, action effort and confidence from available session evidence. It
+cannot send messages, approve requests or change resources. It assesses only
+changed, readable work or explicit waiting requests, in batches of at most six,
+with at least five seconds between starts. Busy agents and missing replies do not
+consume ranking calls. Unchanged assessments are retained independently, and
+changed evidence invalidates only its own result, not the entire roster.
+Failures are surfaced and back off for thirty seconds. Ranking can consume
+Copilot credits. No model result is used after its session evidence changes.
+
+The UI reads shared state every second, independently of conversation loading.
+An in-flight ranking is not reported as a confirmed empty queue. Missing indexed
+replies are identified as incomplete coverage, rather than a claim that those
+sessions need nothing.
+
+Selection combines these estimates with reading time (220 words/minute),
+calendar fit and a context-switch heuristic based on recent changes between
+session families in this view. This is not a measurement of energy or cognitive
+capacity. A quick waiting request can preempt a longer review, which returns
+after the request clears. While typing/sending, the editor stays bound to its
+original destination and offers a safe switch instead of changing it silently.
+
+Idle/completed work is not automatically a task. A substantive requested
+deliverable can need review even if the agent says "done"; a mere push
+confirmation or generic offer to continue does not. Focus acknowledgments do
+not prove whether a reply was read in native chat. **Reviewed** acknowledges only
+the exact indexed response evidence. It never approves or clears a live native
+request. **Snooze 10 min** temporarily defers the recommendation.
+
+## Chat and platform limits
+
+The default view shows statistics, the recommended session, time estimate, key controls,
+next prompts and composer. **Details** contains the next action, ranking explanation and timing
+breakdown. **Sessions** and **Conversation & links** are collapsed by default;
+opening them preserves access to the full family and available history. Wider
+panels place the family beside the conversation. A separate conversation heading
+appears only when viewing a different member of the family. Calendar context stays
+on one line, with further details in its tooltip. Monitoring metadata lives under
+**About Focus**.
+
+The hosting session exposes live messages and native user-message sending.
+Other sessions expose bounded **indexed local history**, up to twelve recent
+turns from thirty days; indexing can lag, text is bounded, and attachments and
+tool output are absent. Their composer is explicitly an **agent-to-agent
+relay**, not a native reply as the user. Open live chat for authoritative
+history, native replies and approvals. Links cover only readable history.
+Standalone runtimes without desktop tools can display the shared recommendation
+but cannot load or relay other chats themselves. Their ordinary composer is disabled with
+an explicit explanation; conversation failures do not mark a healthy monitor
+disconnected. Open chat uses the app-provided session link directly, so it does
+not depend on those tools. Integrated prompt cards can still use a loaded native
+session's authenticated suggestion provider; this does not supply standalone
+all-session monitoring.
+
+Native pin/unread and other context-menu actions remain in the original app.
+The extension uses documented offered tools and SDK methods, not private app
+databases. It monitors available sessions, not archived/inaccessible work.
+
+## Standalone support boundary
+
+**Opening Focus from Canvases with no app-connected chat runtime loaded is not
+supported by the installed app's public extension interfaces.** The app's
+`list_sessions_and_chats` and `get_sessions_status` handlers are external tools
+registered on an app-connected runtime, not a global service exposed to the
+canvas. `joinSession()` joins the owning runtime; the canvas host context and
+iframe do not provide an alternative desktop-control bridge. Initializing tools
+does not create missing app handlers.
+
+Read-only checks with Desktop 1.6.2 found:
+
+- `client.listSessions()` returned 2,948 persisted SDK sessions, matching only
+  26 of the 27 desktop sessions. Its metadata has neither desktop hierarchy nor
+  live waiting-input/plan/trust details; it is not the active desktop roster.
+- `client.rpc.host.listSessions({})`, which reads the saved default compute
+  catalog without starting a listener, returned no sessions.
+- An isolated canvas-owning SDK runtime, with all registered tool sources
+  allowed and tools initialized, still lacked both desktop handlers. With no
+  shared monitor state, it reported `waiting_for_app`, zero monitored sessions,
+  and no recommendation. No user or assistant messages were sent.
+
+The app-connected check covered 27 sessions, including 10 nested sessions, and
+resolved a real seven-session family. It had no eligible recommendation at that
+time. Fixture tests verify single-choice publication with a complete nested
+family; neither that test nor following another runtime's healthy snapshot
+verifies standalone operation. Existing desktop runtimes were not unloaded.
+
+Removing this dependency requires app-side integration: an authorized,
+lifetime-independent desktop session service available to standalone canvases,
+or equivalent handlers on their owning runtime, supplying the full roster,
+live attention state and hierarchy, plus conversation and calendar access.
+Registering lookalike tools or treating a saved catalog/cache as live data
+cannot provide that integration.
+
+## Storage
+
+Shared monitor snapshots, per-session reviewed evidence/snoozes and legacy
+preferences live under
+`$COPILOT_HOME/extensions/focus-arcade/artifacts/`.
+Shared inclusion/defaults/guidance live there in `focus-settings.json`.
+Drafts remain keyed by target in the hosting session workspace's
+`files/focus-arcade-drafts.json`. A missing workspace is an explicit error.
+
+Each open panel has a loopback-only, token-authenticated HTTP server, closed
+with the panel. There are no remote fonts/assets or third-party analytics.
+
+## Validation
+
+```powershell
+npm test
+```
+
+Tests use fake transports and do not send real messages or approvals.
+Reload extensions after changes; `extensions_manage inspect` shows provider logs.
+The `diagnostics` canvas action reports local desktop-tool availability, leader
+ownership, and the shared source timestamp without executing desktop controls.
+
+`npm run preview:test` starts a loopback browser fixture with synthetic sessions,
+an isolated temporary settings directory and fake suggestions. It has no SDK
+connection, real inference, desktop control, native sends or approvals. Stop it
+with Ctrl+C to remove its temporary settings. Use it to exercise responsive
+layout, All/Included counts, parent/child overrides, guidance drafts and card
+actions without touching actual conversations.

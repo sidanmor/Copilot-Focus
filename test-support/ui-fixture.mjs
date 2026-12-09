@@ -1,0 +1,125 @@
+// Synthetic browser fixture: no SDK connection, real AI, desktop access or native sends.
+import { createServer } from "node:http";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SuggestionController } from "../provider/suggestions.mjs";
+import { FocusSettings, isIncluded, selectionTree, descendantIds, statistics } from "../settings.mjs";
+import { evidenceFor } from "../attention.mjs";
+
+const directory = await mkdtemp(join(tmpdir(), "focus-browser-fixture-"));
+const store = new FocusSettings(directory);
+const roster = [
+    { id: "root", name: "Release planning", parentId: null, status: "idle", appUrl: "ghapp://sessions/root" },
+    { id: "child", name: "Nested implementation", parentId: "root", status: "idle", appUrl: "ghapp://sessions/child" },
+    { id: "other", name: "Quick decision", parentId: null, status: "attention", attentionKind: "input", appUrl: "ghapp://sessions/other" },
+    { id: "working", name: "Build running", parentId: null, status: "busy", appUrl: "ghapp://sessions/working" },
+];
+await store.reconcile(roster);
+const actions = [], drafts = new Map(), controllers = new Map();
+let choice = "root", stale = false, failPrompts = false, blockConversation = false;
+let sequence = 0;
+const providerId = "11111111-1111-4111-8111-111111111111";
+for (const item of roster) {
+    const controller = new SuggestionController({
+        sessionId: item.id,
+        readContext: async () => [
+            { type: "user.message", data: { content: "Present a plan, without implementation." } },
+            { type: "assistant.message", data: { content: "Here is the requested plan." } },
+        ],
+        generate: async () => ({ suggestions: Array.from({ length: 3 }, () => ({
+            label: `Option ${++sequence}`, prompt: `Compare approach ${sequence} for ${item.name}. Do not implement.`,
+        })) }),
+        send: async prompt => { actions.push({ action: "native-send", sessionId: item.id, prompt }); return "fixture-message"; },
+        notify: async () => {},
+    });
+    await controller.complete();
+    controllers.set(item.id, controller);
+}
+const histories = roster.map(item => ({ sessionId: item.id, user: "Prepare this for review.", assistant: "Here is the requested deliverable.", timestamp: new Date().toISOString() }));
+const assessments = roster.map(item => ({ sessionId: item.id, needsAttention: true, confidence: "high",
+    evidence: evidenceFor(item, histories.find(row => row.sessionId === item.id)) }));
+
+async function snapshot() {
+    const settings = await store.read();
+    const item = roster.find(value => value.id === choice && isIncluded(settings, value.id)) ||
+        roster.find(value => isIncluded(settings, value.id));
+    const family = item?.id === "root" || item?.id === "child" ? roster.slice(0, 2) : item ? [item] : [];
+    return {
+        monitorVersion: 3, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
+        hostSessionId: "root", updatedAt: Date.now(), sourceUpdatedAt: Date.now(), settings, errors: {},
+        calendar: { known: true, inMeeting: false, freeUntil: Date.now() + 30 * 60000, checkedAt: Date.now() },
+        roster: selectionTree(roster).map(value => {
+            const ids = [...descendantIds(value.id, roster)], count = ids.filter(id => isIncluded(settings, id)).length;
+            return { ...value, included: isIncluded(settings, value.id), checked: count === ids.length, mixed: count > 0 && count < ids.length };
+        }),
+        statistics: statistics(roster, histories, assessments, {}, { child: Date.now() + 600000 }, settings),
+        family: family.map(value => ({ ...value, depth: value.parentId ? 1 : 0 })),
+        choice: item ? { sessionId: item.id, rootId: item.parentId || item.id, evidence: `fixture-${item.id}`, minutes: 2,
+            effort: "low", confidence: "high", reason: "Synthetic fixture result.", nextAction: "Review this plan.",
+            readingMinutes: 1, actionMinutes: 1, switchMinutes: 0, fits: true, explicit: !!item.attentionKind } : null,
+    };
+}
+const mime = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
+mime[".mjs"] = "text/javascript";
+const server = createServer(async (req, res) => {
+    const json = (value, code = 200) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
+    try {
+        if (req.url === "/fixture") {
+            if (req.method === "GET") return json({ actions, settings: await store.read() });
+            let body = ""; for await (const chunk of req) body += chunk;
+            const input = JSON.parse(body);
+            if (input.choice) choice = input.choice;
+            if (input.stale !== undefined) stale = input.stale;
+            if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
+            if (input.blockConversation !== undefined) blockConversation = input.blockConversation;
+            if (input.complete) await controllers.get(input.complete).complete();
+            if (input.resetActions) actions.length = 0;
+            return json({ ok: true });
+        }
+        if (req.method === "GET") {
+            const file = req.url === "/" ? "index.html" : req.url.slice(1);
+            if (!["index.html", "app.js", "prompts.js", "settings-ui.js", "selection.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
+            const body = await readFile(new URL(`../${file}`, import.meta.url));
+            const type = mime[file.slice(file.lastIndexOf("."))];
+            res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:" });
+            return res.end(body);
+        }
+        let body = ""; for await (const chunk of req) body += chunk;
+        const { action, input = {} } = JSON.parse(body);
+        if (action === "focus_state") return json(await snapshot());
+        if (action === "settings") return json(await store.update(input, roster));
+        if (action === "draft") {
+            if (input.message !== undefined) drafts.set(input.sessionId, input.message);
+            return json({ message: drafts.get(input.sessionId) || "" });
+        }
+        if (action === "conversation") {
+            if (blockConversation) return;
+            return json({ available: true, source: "live", messages: [{ id: "m1", role: "assistant",
+                content: "Requested result. https://example.com/plan <script>throw 'not executed'</script>", timestamp: new Date().toISOString() }],
+                links: [{ url: "https://example.com/plan", label: "Plan", source: "assistant" }], note: "Synthetic fixture." });
+        }
+        if (action === "prompts") {
+            if (failPrompts) return json({ error: "Synthetic provider unavailable." }, 503);
+            const controller = controllers.get(input.sessionId);
+            const operation = input.action || "state";
+            if (operation === "enabled") controller.setEnabled(input.enabled);
+            if (operation === "more") await controller.moreIdeas(input);
+            if (operation === "regenerate") await controller.regenerate(input);
+            if (operation === "select") return json({ ...await controller.select(input), sessionId: input.sessionId, providerId });
+            return json({ ...controller.snapshot(), available: true, providerId });
+        }
+        if (action === "send_message") { actions.push({ action: "composer", ...input }); return json({ delivery: input.sessionId === "root" ? "native" : "relay" }); }
+        return json({ error: `Unexpected fixture action ${action}` }, 400);
+    } catch (error) { json({ error: error.message, code: error.code }, 400); }
+});
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/#fixture`, directory }));
+async function close() {
+    for (const controller of controllers.values()) controller.dispose();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+}
+process.once("SIGINT", () => { void close(); });
+process.once("SIGTERM", () => { void close(); });
