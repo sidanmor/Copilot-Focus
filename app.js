@@ -329,6 +329,10 @@ async function refresh() {
     finally { refreshing = false; $("refresh").disabled = false; }
 }
 $("refresh").onclick = refresh;
+$("show-prompts").onclick = () => {
+    $("prompt-panel").scrollIntoView({ block: "start" });
+    $("prompt-panel").focus({ preventScroll: true });
+};
 for (const tab of ["chat", "links"]) $(`tab-${tab}`).onclick = () => {
     $("conversation").hidden = tab !== "chat";
     $("links").hidden = tab !== "links";

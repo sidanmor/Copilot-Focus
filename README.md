@@ -195,8 +195,11 @@ request. **Snooze 10 min** temporarily defers the recommendation.
 ## Chat and platform limits
 
 The default view shows statistics, the recommended session, time estimate, key controls,
-next prompts and composer. **Details** contains the next action, ranking explanation and timing
-breakdown. **Sessions** and **Conversation & links** are collapsed by default;
+the next action, next prompts and composer. **Next prompts** appears immediately
+below the recommendation, with a shortcut in the recommendation header and an
+explicit reminder that choosing a card sends as you. **Why this session** contains
+the ranking explanation and timing breakdown. **Related sessions** and
+**Conversation & links** are collapsed by default, after the primary workflow;
 opening them preserves access to the full family and available history. Wider
 panels place the family beside the conversation. A separate conversation heading
 appears only when viewing a different member of the family. Calendar context stays

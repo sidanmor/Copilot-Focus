@@ -55,39 +55,28 @@
         <section id="empty-state" class="empty-state"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><h2 id="empty-title">Looking across your sessions</h2><p id="empty-description">Checking live waiting states and available conversation context.</p></section>
         <section id="focus-content" hidden>
             <section class="recommendation" aria-label="Recommended next session">
-                <div class="section-label"><span id="recommendation-label">Up next</span><span id="estimate" class="badge"></span></div>
+                <div class="section-label"><span id="recommendation-label">Up next</span><div class="recommendation-meta"><span id="estimate" class="badge"></span><button id="show-prompts" class="prompt-shortcut" type="button">Next prompts ↓</button></div></div>
                 <h2 id="recommended-name"></h2>
+                <p id="next-action"></p>
                 <p id="window-note" class="muted" hidden></p>
                 <div class="recommendation-actions">
                     <a id="open-recommended" class="button primary">Open chat <span aria-hidden="true">↗</span></a>
-                    <button id="reviewed" class="button" title="Mark reviewed. Hide this result until it changes; does not approve requests.">Reviewed</button>
-                    <button id="snooze" class="button subtle-button" title="Snooze for 10 minutes" aria-label="Snooze for 10 minutes">Later</button>
+                    <button id="reviewed" class="button" title="Mark reviewed. Hide this result until it changes; does not approve requests.">Mark reviewed</button>
+                    <button id="snooze" class="button subtle-button" title="Snooze for 10 minutes" aria-label="Snooze for 10 minutes">Snooze 10m</button>
                 </div>
                 <details class="recommendation-details">
-                    <summary>Details</summary>
-                    <p id="next-action"></p>
+                    <summary>Why this session</summary>
                     <p id="reason"></p>
                     <p id="costs" class="muted"></p>
                 </details>
             </section>
-            <details class="family-section">
-                <summary><span>Sessions</span><span id="family-count" class="muted"></span></summary>
-                <div id="family" role="group" aria-label="Recommended session and nested sessions"></div>
-            </details>
             <section class="chat-section" aria-label="Selected session conversation">
                 <div id="chat-header" class="chat-header" hidden>
                     <div><h3 id="chat-title"></h3></div>
                     <a id="open-chat" class="icon-button" aria-label="Open selected session in Copilot" title="Open selected session in Copilot">↗</a>
                 </div>
-                <details class="history-section">
-                    <summary>Conversation &amp; links</summary>
-                    <p id="chat-source" class="muted"></p>
-                    <div class="tabs" role="group" aria-label="Chat display"><button id="tab-chat" class="tab active" aria-pressed="true">Conversation</button><button id="tab-links" class="tab" aria-pressed="false">Links <span id="link-count" class="badge" hidden>0</span></button></div>
-                    <div id="conversation" class="conversation" role="log" aria-label="Conversation"></div>
-                    <div id="links" class="links" hidden></div>
-                </details>
                 <div id="pending-switch" class="pending-switch" role="status" hidden><span>A new item needs you. Your draft is safe.</span><button id="switch-now" class="button">Switch now</button></div>
-                <section id="prompt-panel" class="prompt-panel" aria-label="Next prompt suggestions for selected session" hidden>
+                <section id="prompt-panel" class="prompt-panel" aria-label="Next prompt suggestions for selected session" tabindex="-1" hidden>
                     <div class="prompt-heading"><h3>Next prompts</h3><div class="prompt-options">
                         <label class="muted"><input id="prompt-auto" type="checkbox" disabled>Auto</label>
                         <details><summary class="muted">Options</summary><div class="prompt-actions">
@@ -95,6 +84,7 @@
                             <button id="prompt-regenerate" class="button" type="button" disabled>Regenerate</button>
                         </div></details>
                     </div></div>
+                    <p class="prompt-hint muted">Select a prompt to send as you.</p>
                     <p id="prompt-status" class="muted" role="status"></p>
                     <div id="prompt-cards"></div>
                     <p id="prompt-error" class="notice error" role="status" hidden></p>
@@ -106,7 +96,18 @@
                     <div class="composer-footer"><span class="muted" title="Shift+Enter for a new line">Enter to send</span><button id="send" class="button primary" disabled>Send</button></div>
                 </form>
                 <div id="notice" class="notice" role="status" aria-live="polite"></div>
+                <details class="history-section">
+                    <summary>Conversation &amp; links</summary>
+                    <p id="chat-source" class="muted"></p>
+                    <div class="tabs" role="group" aria-label="Chat display"><button id="tab-chat" class="tab active" aria-pressed="true">Conversation</button><button id="tab-links" class="tab" aria-pressed="false">Links <span id="link-count" class="badge" hidden>0</span></button></div>
+                    <div id="conversation" class="conversation" role="log" aria-label="Conversation"></div>
+                    <div id="links" class="links" hidden></div>
+                </details>
             </section>
+            <details class="family-section">
+                <summary><span>Related sessions</span><span id="family-count" class="muted"></span></summary>
+                <div id="family" role="group" aria-label="Recommended session and nested sessions"></div>
+            </details>
         </section>
         <footer>
             <details>
