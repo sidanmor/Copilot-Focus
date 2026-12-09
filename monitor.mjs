@@ -3,11 +3,12 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { digest, historyQuery, parseRows, calendarAvailability, evidenceFor, familyOf, chooseAttention, validateAssessments } from "./attention.mjs";
+import { digest, calendarAvailability, evidenceFor, familyOf, chooseAttention, validateAssessments } from "./attention.mjs";
 import { FocusError } from "./model.mjs";
 import { FocusSettings, defaultSettings, isIncluded, statistics, selectionTree, descendantIds } from "./settings.mjs";
+import { createAttentionHistoryReader } from "./history.mjs";
 
-const assessmentVersion = 3;
+const assessmentVersion = 4;
 const pollInterval = 5000;
 const historyInterval = 10000;
 const assessmentInterval = 5000;
@@ -23,12 +24,13 @@ async function atomicJson(path, value) {
 }
 
 export class FocusMonitor {
-    constructor({ hub, tool, assess, ownerId, canMonitor, log = async () => {} }) {
+    constructor({ hub, tool, assess, ownerId, canMonitor, readHistory, log = async () => {} }) {
         this.hub = hub;
         this.tool = tool;
         this.assess = assess;
         this.ownerId = ownerId;
         this.canMonitor = canMonitor;
+        this.readHistory = readHistory || createAttentionHistoryReader(tool);
         this.lease = null;
         this.log = log;
         this.directory = join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "extensions", "focus-arcade", "artifacts");
@@ -53,6 +55,7 @@ export class FocusMonitor {
         this.details = new Map();
         this.electionUntil = Date.now() + 30000;
         this.abort = new AbortController();
+        this.sourceAbort = new AbortController();
     }
 
     start() {
@@ -87,6 +90,7 @@ export class FocusMonitor {
             this.upgradePending = false;
             this.lock = server;
             this.lease = randomUUID();
+            this.sourceAbort = new AbortController();
             const previous = await optionalJson(this.statePath);
             this.choice = previous?.choice || null;
             this.switches = previous?.switches || [];
@@ -222,14 +226,16 @@ export class FocusMonitor {
             if (!this.sources.has("history")) {
                 this.lastHistory = now;
                 this.historyHash = sourceHash;
-                this.runSource("history", lease, async () => included.length ? parseRows(await this.tool("session_store_sql", {
-                    source: "local", description: "Read latest session attention evidence",
-                    query: historyQuery(included.map(item => item.id)),
-                })) : [], rows => {
-                    this.histories = rows;
+                const signal = this.sourceAbort.signal;
+                this.runSource("history", lease, () => this.readHistory(included.map(item => item.id), signal), result => {
+                    this.histories = result.rows;
+                    this.historySource = result.source;
+                    this.historyFailures = result.failures || [];
                     this.historyKeys = keys;
                 }, () => {
                     this.histories = [];
+                    this.historySource = "unavailable";
+                    this.historyFailures = [];
                     this.historyKeys.clear();
                 });
             }
@@ -431,6 +437,9 @@ export class FocusMonitor {
             ownerSessionId: this.ownerId, ownerLease: this.lease, updatedAt: now,
             sourceUpdatedAt: this.sourceUpdatedAt,
             monitoredCount: this.sessions.length, historyCount: histories.length,
+            historySource: this.historySource || "pending",
+            historyReadFailures: this.historyFailures || [],
+            rankingMode: this.calendar.known ? "calendar" : "no_calendar",
             settings: this.settings,
             roster: selectionTree(this.sessions).map(({ id, name, parentId, status, attentionKind, appUrl, depth }) => {
                 const descendants = [...descendantIds(id, this.sessions)];
@@ -490,6 +499,7 @@ export class FocusMonitor {
 
     async release() {
         this.lease = null;
+        this.sourceAbort.abort(new Error("Focus history reader handed over."));
         clearTimeout(this.analysisTimer);
         this.analysisTimer = null;
         this.sources.clear();

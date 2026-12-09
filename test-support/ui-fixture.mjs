@@ -17,7 +17,7 @@ const roster = [
 ];
 await store.reconcile(roster);
 const actions = [], drafts = new Map(), controllers = new Map();
-let choice = "root", stale = false, failPrompts = false, blockConversation = false;
+let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false;
 let sequence = 0;
 const providerId = "11111111-1111-4111-8111-111111111111";
 for (const item of roster) {
@@ -46,9 +46,11 @@ async function snapshot() {
         roster.find(value => isIncluded(settings, value.id));
     const family = item?.id === "root" || item?.id === "child" ? roster.slice(0, 2) : item ? [item] : [];
     return {
-        monitorVersion: 3, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
-        hostSessionId: "root", updatedAt: Date.now(), sourceUpdatedAt: Date.now(), settings, errors: {},
-        calendar: { known: true, inMeeting: false, freeUntil: Date.now() + 30 * 60000, checkedAt: Date.now() },
+        monitorVersion: 4, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
+        hostSessionId: "root", updatedAt: Date.now(), sourceUpdatedAt: Date.now(), settings,
+        errors: noCalendar ? { calendar: "Calendar tool not registered." } : {},
+        historySource: noCalendar ? "persisted" : "indexed", rankingMode: noCalendar ? "no_calendar" : "calendar",
+        calendar: noCalendar ? { known: false, availableMinutes: null } : { known: true, inMeeting: false, freeUntil: Date.now() + 30 * 60000, checkedAt: Date.now() },
         roster: selectionTree(roster).map(value => {
             const ids = [...descendantIds(value.id, roster)], count = ids.filter(id => isIncluded(settings, id)).length;
             return { ...value, included: isIncluded(settings, value.id), checked: count === ids.length, mixed: count > 0 && count < ids.length };
@@ -57,7 +59,7 @@ async function snapshot() {
         family: family.map(value => ({ ...value, depth: value.parentId ? 1 : 0 })),
         choice: item ? { sessionId: item.id, rootId: item.parentId || item.id, evidence: `fixture-${item.id}`, minutes: 2,
             effort: "low", confidence: "high", reason: "Synthetic fixture result.", nextAction: "Review this plan.",
-            readingMinutes: 1, actionMinutes: 1, switchMinutes: 0, fits: true, explicit: !!item.attentionKind } : null,
+            readingMinutes: 1, actionMinutes: 1, switchMinutes: 0, fits: noCalendar ? null : true, explicit: !!item.attentionKind } : null,
     };
 }
 const mime = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
@@ -73,6 +75,7 @@ const server = createServer(async (req, res) => {
             if (input.stale !== undefined) stale = input.stale;
             if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
             if (input.blockConversation !== undefined) blockConversation = input.blockConversation;
+            if (input.noCalendar !== undefined) noCalendar = input.noCalendar;
             if (input.complete) await controllers.get(input.complete).complete();
             if (input.resetActions) actions.length = 0;
             return json({ ok: true });
@@ -95,7 +98,7 @@ const server = createServer(async (req, res) => {
         }
         if (action === "conversation") {
             if (blockConversation) return;
-            return json({ available: true, source: "live", messages: [{ id: "m1", role: "assistant",
+            return json({ available: true, source: noCalendar ? "persisted" : "live", messages: [{ id: "m1", role: "assistant",
                 content: "Requested result. https://example.com/plan <script>throw 'not executed'</script>", timestamp: new Date().toISOString() }],
                 links: [{ url: "https://example.com/plan", label: "Plan", source: "assistant" }], note: "Synthetic fixture." });
         }

@@ -129,6 +129,30 @@ between fetches. Only start/end, availability,
 cancellation and response fields are requested, not meeting contents.
 Free/cancelled/declined events do not block availability. Truncated or failed
 calendar results mean **unknown**, not an invented time budget.
+Calendar access is optional. When it is missing, denied, slow or unavailable,
+Focus still ranks readable work by priority, effort, reading time and switching
+cost, without a calendar-fit penalty or fabricated free-time window. The canvas
+shows **No calendar · ranking without time limits**; calendar diagnostics remain
+in the tooltip and diagnostics action, rather than a blocking error banner.
+
+If `session_store_sql` is not registered, Focus reads local durable journals
+through the SDK's documented `sessions.readPersistedEvents` API. A short-lived
+empty SDK runtime reads only included roster session IDs; it never creates,
+resumes or activates chats and makes no inference or tool calls. It pages
+backward past tool events (at most forty pages requesting 100 events each), extracts the latest
+primary request and its final reply, and closes the runtime after each batch to
+release pinned snapshots. At most four sessions are read concurrently and the
+started batch has a twenty-second read deadline. Content stays bounded; child/tool/hidden and
+non-final messages are not evidence. A newer unanswered request never revives an
+older reply. Agent-relay requests retain their origin and are not presented as
+human requests; routine inter-agent handoffs do not automatically need attention.
+
+The indexed source remains preferred when registered. Access denials or malformed
+indexed responses do **not** trigger a bypass through the persisted reader.
+Missing, remote-only, expired or unreadable local journals are reported separately
+without discarding other sessions' readable evidence. If no history source works,
+live waiting requests still appear, but idle work is never invented just to fill
+the canvas. This does not remove the desktop-roster runtime requirement.
 
 Desktop session tools belong to the attached app, not the extension itself.
 Focus checks their current registration, initializes an unbuilt tool set through
@@ -182,7 +206,9 @@ on one line, with further details in its tooltip. Monitoring metadata lives unde
 The hosting session exposes live messages and native user-message sending.
 Other sessions expose bounded **indexed local history**, up to twelve recent
 turns from thirty days; indexing can lag, text is bounded, and attachments and
-tool output are absent. Their composer is explicitly an **agent-to-agent
+tool output are absent. With no registered history tool, the reader instead shows
+the **latest saved exchange**, labeled as not live; it does not pretend to supply
+the complete transcript. Their composer is explicitly an **agent-to-agent
 relay**, not a native reply as the user. Open live chat for authoritative
 history, native replies and approvals. Links cover only readable history.
 Standalone runtimes without desktop tools can display the shared recommendation

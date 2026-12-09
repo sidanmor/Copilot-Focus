@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHub } from "./hub.mjs";
+import { FocusError } from "./model.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "focus-arcade-tests-"));
 process.env.COPILOT_HOME = root;
@@ -104,5 +105,27 @@ test("other conversations expose chronological indexed history and safe links, n
     assert.equal(result.messages[0].content, "Start");
     assert.equal(result.links[0].url, "https://example.com/result");
     assert.match(result.note, /not a live transcript/);
+    assert.equal(calls.some(([name]) => name === "native"), false);
+});
+
+test("an absent indexed tool can display the selected session's saved exchange without resuming or sending", async () => {
+    const { session, calls } = fixture();
+    const original = session.rpc.tools.execute;
+    const tool = async (name, args) => {
+        if (name === "session_store_sql") throw new FocusError("history_unavailable", "Not registered");
+        const { decodeTool } = await import("./model.mjs");
+        return decodeTool(await original({ name, arguments: args }));
+    };
+    const hub = createHub(session, tool, async ids => {
+        assert.deepEqual(ids, ["other"]);
+        return { source: "persisted", failures: [], rows: [{ sessionId: "other", turn: "request",
+            timestamp: "2026-12-09T10:00:00Z", user: "Show the plan.", assistant: "Plan: https://example.com/plan", requestSource: "agent-parent" }] };
+    });
+    const result = await hub.conversation({ sessionId: "other" });
+    assert.equal(result.source, "persisted");
+    assert.equal(result.available, true);
+    assert.equal(result.messages[0].source, "agent-parent");
+    assert.match(result.note, /Latest saved exchange, not a live transcript/);
+    assert.equal(result.links[0].url, "https://example.com/plan");
     assert.equal(calls.some(([name]) => name === "native"), false);
 });

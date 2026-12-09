@@ -201,8 +201,8 @@ async function loadConversation() {
     if (noticeSource === "conversation") notice("");
     $("chat-source").textContent = data.source === "indexed"
         ? "Indexed history · may lag live chat"
-        : "Live conversation";
-    $("chat-source").title = data.indexedAt ? `Latest indexed turn: ${new Date(data.indexedAt).toLocaleString()}` : "";
+        : data.source === "persisted" ? "Latest saved exchange · not live" : "Live conversation";
+    $("chat-source").title = data.note || "";
     const key = JSON.stringify(data);
     if (key === messageKey) return;
     messageKey = key;
@@ -214,7 +214,8 @@ async function loadConversation() {
     }
     for (const message of data.messages) {
         const block = node("article", `message ${message.role}`);
-        const label = node("div", "message-label", message.role === "user" ? "You" : "Copilot");
+        const label = node("div", "message-label", message.role === "user"
+            ? message.source?.startsWith("agent-") ? "Agent relay" : "You" : "Copilot");
         if (message.timestamp) label.append(node("span", "message-time", new Date(message.timestamp).toLocaleString()));
         const content = node("div", "message-content");
         linkify(content, message.content);
@@ -233,10 +234,10 @@ async function loadConversation() {
         $("links").append(anchor);
     }
 }
-function showCalendar(calendar) {
+function showCalendar(calendar, failure) {
     if (!calendar?.known) {
-        $("calendar-label").textContent = "Calendar unavailable";
-        $("calendar-detail").textContent = "Time budget unknown. Check source status below.";
+        $("calendar-label").textContent = "No calendar · ranking without time limits";
+        $("calendar-detail").textContent = `Focus still ranks priority, effort and context-switch cost. No free-time window is assumed.${failure ? ` ${failure}` : ""}`;
     } else if (calendar.inMeeting) {
         $("calendar-label").textContent = `Busy until ${time(calendar.busyUntil)}`;
         $("calendar-detail").textContent = "Recommendations are for after your current event.";
@@ -249,14 +250,15 @@ function showCalendar(calendar) {
 async function applyState(next, force = false) {
     if (next.settings && next.settings.revision < minimumSettingsRevision) return;
     settingsPanel.render(next);
-    showCalendar(next.calendar);
-    const errors = Object.entries(next.errors || {}).map(([source, message]) => `${source}: ${message}`);
+    showCalendar(next.calendar, next.errors?.calendar);
+    const errors = Object.entries(next.errors || {}).filter(([source]) => source !== "calendar").map(([source, message]) => `${source}: ${message}`);
+    if (next.historyReadFailures?.length) errors.push(`History coverage: ${next.historyReadFailures.length} session${next.historyReadFailures.length === 1 ? "" : "s"} could not be read. Focus ranks the available evidence; Open chat has the full conversation.`);
     if (next.stale) errors.unshift("Monitoring state is stale. No new recommendation is being presented as current.");
     $("source-errors").hidden = !errors.length;
     $("source-errors").textContent = errors.join("\n");
     $("monitor-status").textContent = next.settingsPending ? "Applying settings..." : next.phase === "waiting_for_app" ? "Waiting for Copilot" : next.stale ? "Monitor disconnected" : next.phase === "analyzing" ? "Analyzing changes…" : next.phase === "starting" ? "Starting monitor…" : "Monitoring";
     $("coverage").textContent = `${next.monitoredCount || 0} sessions monitored`;
-    $("coverage").title = `${next.historyCount || 0} with recent indexed context; ${next.missingReplyCount || 0} without an indexed reply.`;
+    $("coverage").title = `${next.historyCount || 0} with readable ${next.historySource === "persisted" ? "saved" : "indexed"} context; ${next.missingReplyCount || 0} without a readable reply.`;
     $("last-update").textContent = next.updatedAt ? `Updated ${time(next.sourceUpdatedAt || next.updatedAt)}` : "";
     if (next.phase === "waiting_for_app" && !$("empty-state").hidden) {
         $("empty-title").textContent = "Waiting for Copilot session controls";
@@ -292,7 +294,7 @@ async function applyState(next, force = false) {
             : next.phase === "analyzing"
             ? next.ai?.pendingCount ? `Ranking ${next.ai.pendingCount} updated session${next.ai.pendingCount === 1 ? "" : "s"}. Live requests appear without waiting for AI.`
                 : "Refreshing conversation evidence. Live requests appear without waiting for AI."
-            : next.missingReplyCount ? `${next.missingReplyCount} session${next.missingReplyCount === 1 ? " has" : "s have"} no indexed reply to assess. Native chat may have newer work. Focus keeps checking.`
+            : next.missingReplyCount ? `${next.missingReplyCount} session${next.missingReplyCount === 1 ? " has" : "s have"} no readable reply to assess. Native chat may have newer work. Focus keeps checking.`
                 : "No confirmed decision or deliverable awaiting review. Focus keeps checking for changes.";
         return;
     }

@@ -8,6 +8,7 @@ import { createServer } from "node:net";
 import { FocusMonitor } from "./monitor.mjs";
 import { evidenceFor } from "./attention.mjs";
 import { FocusError } from "./model.mjs";
+import { createAttentionHistoryReader } from "./history.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "focus-monitor-tests-"));
 let monitors;
@@ -45,6 +46,7 @@ function fixture(assess, canMonitor = async () => true) {
             effort: "low", confidence: "high", reason: "Requested review is ready.", nextAction: "Read the result.",
         })) })),
     });
+    monitor.readHistory = createAttentionHistoryReader((...args) => monitor.tool(...args));
     monitor.port = port;
     monitors.push(monitor);
     return { monitor, calls, setItems: value => { items = value; }, setRows: value => { rows = value; }, failCalendar: () => { failCalendar = true; monitor.lastCalendar = 0; } };
@@ -121,7 +123,7 @@ test("an updated follower promptly takes over when an older monitor reloads", { 
     assert.ok(next.lock, "An updated follower should acquire the released lock without a fifteen-second pause.");
     assert.ok(performance.now() - started < 1500);
     await next.refresh();
-    assert.equal((await next.readState()).monitorVersion, 3);
+    assert.equal((await next.readState()).monitorVersion, 4);
 });
 test("an unrelated service on the lock port is reported rather than mistaken for a healthy monitor", async () => {
     const monitor = fixture().monitor;
@@ -492,4 +494,64 @@ test("an older monitor cannot present recommendations that ignore the new select
     assert.match(state.errors.settings, /restart Copilot/);
     await assert.rejects(monitor.updateSettings({ action: "scope", statisticsScope: "included", revision: state.settings.revision }),
         /updated monitor/);
+});
+
+test("missing calendar and indexed-history tools still produce an AI-ranked saved-reply recommendation and full family", async () => {
+    const contexts = [];
+    const { monitor, setItems } = fixture(async context => {
+        contexts.push(context);
+        assert.equal(context.calendar.known, false);
+        return { assessments: context.sessions.map(item => ({
+            sessionId: item.id, needsAttention: true, priority: 4, actionMinutes: 45,
+            effort: "medium", confidence: "high", reason: "The requested deliverable needs review.", nextAction: "Review the implementation.",
+        })) };
+    });
+    setItems([{ id: "parent", name: "Parent", status: "busy", parentId: null },
+        { id: "child", name: "Child", status: "idle", parentId: "parent" }]);
+    const tool = async name => {
+        if (name === "session_store_sql") throw new FocusError("history_unavailable", "History tool not registered");
+        if (name === "calendar-ListCalendarView") throw new FocusError("calendar_unavailable", "Calendar tool not registered");
+        throw new Error(`Unexpected tool: ${name}`);
+    };
+    monitor.tool = tool;
+    monitor.readHistory = createAttentionHistoryReader(tool, async ids => ({
+        rows: ids.filter(id => id === "child").map(sessionId => ({ sessionId, turn: "u1",
+            user: "Implement the feature.", assistant: "Here is the requested implementation.", timestamp: new Date().toISOString(), source: "persisted" })),
+        source: "persisted", failures: [{ sessionId: "parent", message: "No local journal" }],
+    }));
+    await monitor.acquire();
+    await monitor.refresh();
+    await settled(monitor);
+    const state = await monitor.readState();
+    assert.equal(state.rankingMode, "no_calendar");
+    assert.equal(state.calendar.known, false);
+    assert.equal(state.calendar.availableMinutes, null);
+    assert.equal(state.historySource, "persisted");
+    assert.equal(state.historyCount, 1);
+    assert.equal(state.choice.sessionId, "child");
+    assert.equal(state.choice.fits, null);
+    assert.equal(state.choice.actionMinutes, 45, "No invented time window should exclude a longer action.");
+    assert.deepEqual(state.family.map(item => item.id), ["parent", "child"]);
+    assert.equal(contexts.length, 1);
+    assert.equal(state.errors.history, undefined);
+    assert.match(state.errors.calendar, /not registered/);
+    assert.equal(state.historyReadFailures.length, 1);
+});
+
+test("missing history and calendar never hide a live waiting request or fabricate idle work", async () => {
+    const { monitor, setItems } = fixture(async () => assert.fail("Missing evidence must not be sent to AI."));
+    setItems([{ id: "one", name: "Waiting", status: "attention", attentionKind: "input", question: "Choose an approach?" },
+        { id: "idle", name: "Idle", status: "idle" }]);
+    monitor.readHistory = async () => { throw new Error("Saved history unavailable"); };
+    monitor.tool = async () => { throw new FocusError("calendar_unavailable", "Calendar not registered"); };
+    await monitor.acquire();
+    await monitor.refresh();
+    await settled(monitor);
+    const state = await monitor.readState();
+    assert.equal(state.choice.sessionId, "one");
+    assert.equal(state.choice.source, "Live waiting state");
+    assert.equal(state.choice.fits, null);
+    assert.equal(state.candidateCount, 1);
+    assert.equal(state.historySource, "unavailable");
+    assert.match(state.errors.history, /unavailable/);
 });

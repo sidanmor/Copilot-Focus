@@ -5,8 +5,9 @@ import { randomUUID } from "node:crypto";
 import { FocusError, normalizeSessions, collectMessages, extractLinks, validateMessage } from "./model.mjs";
 import { historyQuery, parseRows } from "./attention.mjs";
 import { createToolBridge } from "./tools.mjs";
+import { readPersistedHistories } from "./history.mjs";
 
-export function createHub(session, tool = createToolBridge(session).execute) {
+export function createHub(session, tool = createToolBridge(session).execute, readHistory = readPersistedHistories) {
     const preferencePath = join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "extensions", "focus-arcade", "artifacts", "preferences.json");
     const draftPath = session.workspacePath ? join(session.workspacePath, "files", "focus-arcade-drafts.json") : undefined;
     let snapshotCache;
@@ -127,17 +128,30 @@ export function createHub(session, tool = createToolBridge(session).execute) {
     async function conversation(input) {
         const item = await findSession(input?.sessionId);
         if (item.id !== session.sessionId) {
-            const rows = parseRows(await tool("session_store_sql", {
-                source: "local", description: "Read selected session conversation",
-                query: historyQuery([item.id], false),
-            }));
+            let rows, source = "indexed";
+            try {
+                rows = parseRows(await tool("session_store_sql", {
+                    source: "local", description: "Read selected session conversation",
+                    query: historyQuery([item.id], false),
+                }));
+            } catch (error) {
+                if (error.code !== "history_unavailable") throw error;
+                const result = await readHistory([item.id]);
+                const failed = result.failures?.find(value => value.sessionId === item.id);
+                if (failed) throw new FocusError("history_unavailable", failed.message);
+                rows = result.rows;
+                source = result.source;
+            }
             const indexed = rows.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.turn - b.turn).flatMap(row => [
-                ...(row.user ? [{ id: `${row.sessionId}:${row.turn}:user`, role: "user", content: row.user, timestamp: row.timestamp }] : []),
+                ...(row.user ? [{ id: `${row.sessionId}:${row.turn}:user`, role: "user", content: row.user, timestamp: row.timestamp,
+                    ...(row.requestSource ? { source: row.requestSource } : {}) }] : []),
                 ...(row.assistant ? [{ id: `${row.sessionId}:${row.turn}:assistant`, role: "assistant", content: row.assistant, timestamp: row.timestamp }] : []),
             ]);
-            return { available: indexed.length > 0, source: "indexed", messages: indexed, links: extractLinks(indexed),
+            return { available: indexed.length > 0, source, messages: indexed, links: extractLinks(indexed),
                 chatUrl: item.appUrl, indexedAt: rows.length ? rows[rows.length - 1].timestamp : null,
-                note: "Indexed history, not a live transcript. Recent messages or attachments may be missing. Open native chat for live history and replies." };
+                note: source === "persisted"
+                    ? "Latest saved exchange, not a live transcript. Attachments, tools and older turns are omitted. Open native chat for the full conversation."
+                    : "Indexed history, not a live transcript. Recent messages or attachments may be missing. Open native chat for live history and replies." };
         }
         if (!conversationPromise && (readVersion !== conversationVersion || !cursor)) {
             const version = conversationVersion;
