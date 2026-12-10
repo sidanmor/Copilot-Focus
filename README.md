@@ -162,6 +162,12 @@ non-final messages are not evidence. A newer unanswered request never revives an
 older reply. Agent-relay requests retain their origin and are not presented as
 human requests; routine inter-agent handoffs do not automatically need attention.
 
+Native tools can replace large results with a saved-output reference and a short,
+incomplete preview. Focus reads the complete native temporary output (bounded to
+8 MiB), not that preview, before parsing history or session data. Only the exact
+native output naming pattern inside the real temporary directory is accepted;
+missing, oversized or inaccessible results remain explicit errors.
+
 The indexed source remains preferred when registered. Access denials or malformed
 indexed responses do **not** trigger a bypass through the persisted reader.
 Missing, remote-only, expired or unreadable local journals are reported separately
@@ -192,6 +198,15 @@ The UI reads shared state every second, independently of conversation loading.
 An in-flight ranking is not reported as a confirmed empty queue. Missing indexed
 replies are identified as incomplete coverage, rather than a claim that those
 sessions need nothing.
+
+For quick reopening and monitor restarts, bounded latest history excerpts are
+cached locally alongside attention state. They can be reused for at most sixty
+seconds, only after a fresh roster confirms the same session/status/revision and
+the existing assessment still matches the evidence and ranking guidance. Brief
+read failures do not erase other still-valid recommendations. Changed sessions,
+successful empty reads, expiry, exclusions and denied access invalidate evidence;
+denied access also clears the reusable history cache. AI and optional context
+reads never block the initial validated recommendation.
 
 Selection combines these estimates with reading time (220 words/minute),
 calendar fit and a context-switch heuristic based on recent changes between

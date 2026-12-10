@@ -59,6 +59,7 @@ async function settled(monitor) {
     await Promise.all([...monitor.sources.values()]);
     if (monitor.analysis) await monitor.analysis;
     await monitor.publishQueue;
+    await monitor.historyCacheWrite;
 }
 test("monitor assesses evidence, persists exact reviewed acknowledgments and exposes calendar failures", async () => {
     const { monitor, failCalendar, calls } = fixture();
@@ -275,6 +276,7 @@ test("AI assesses only changed readable work and preserves the other sessions' v
             effort: "low", confidence: "high", reason: "Requested result is ready.", nextAction: "Review the result.",
         })) };
     });
+
     const items = ["one", "two", "blank", "working"].map(id => ({ id, name: id, status: id === "working" ? "busy" : "idle", parentId: null }));
     const rows = ["one", "two", "working"].map(sessionId => ({ sessionId, turn: 1, user: "Implement this.", assistant: "Here is the requested implementation.", timestamp: new Date().toISOString() }));
     setItems(items);
@@ -295,6 +297,58 @@ test("AI assesses only changed readable work and preserves the other sessions' v
     await settled(monitor);
     assert.equal(batches.length, 2);
     assert.equal((await monitor.readState()).monitoredCount, 4);
+});
+test("brief history failures retain verified unchanged work, but changed evidence, expiry and denial never revive it", async () => {
+    const { monitor, setItems } = fixture();
+    await monitor.acquire();
+    await monitor.refresh();
+    await settled(monitor);
+    const chosen = (await monitor.readState()).choice;
+    monitor.readHistory = async () => { throw new Error("Temporary history read failed"); };
+    monitor.lastHistory = 0;
+    await monitor.refresh();
+    await settled(monitor);
+    let state = await monitor.readState();
+    assert.equal(state.choice.evidence, chosen.evidence);
+    assert.match(state.errors.history, /Temporary/);
+    setItems([{ id: "one", name: "One", status: "idle", parentId: null, updatedAt: new Date().toISOString() }]);
+    await monitor.refresh();
+    assert.equal((await monitor.readState()).choice, null, "A fresh request or status change cannot reuse an old recommendation.");
+    setItems([{ id: "one", name: "One", status: "idle", parentId: null }]);
+    monitor.historyCheckedAt = Date.now() - 60001;
+    await monitor.publish();
+    assert.equal((await monitor.readState()).choice, null, "Read failures cannot keep old evidence current indefinitely.");
+    monitor.historyCheckedAt = Date.now();
+    monitor.readHistory = async () => { throw new FocusError("tool_access_denied", "History access denied"); };
+    monitor.lastHistory = 0;
+    await monitor.refresh();
+    await settled(monitor);
+    state = await monitor.readState();
+    assert.equal(state.choice, null);
+    assert.equal(state.historyCount, 0);
+    const cache = JSON.parse(await readFile(join(monitor.directory, "attention-history.json"), "utf8"));
+    assert.deepEqual(cache.rows, [], "Revoked access also clears reusable stored evidence.");
+});
+test("a fresh roster validates warm evidence and restores a ranked session within 500ms while sources remain blocked", async () => {
+    const first = fixture().monitor;
+    await first.acquire();
+    await first.refresh();
+    await settled(first);
+    const chosen = (await first.readState()).choice;
+    await first.stop();
+    const { monitor, setItems } = fixture(() => { assert.fail("Unchanged verified work must not wait for another model call."); });
+    monitor.readHistory = () => new Promise(() => {});
+    await monitor.acquire();
+    const started = performance.now();
+    await monitor.refresh();
+    let state = await monitor.readState();
+    assert.equal(state.choice.evidence, chosen.evidence);
+    assert.ok(performance.now() - started < 500);
+    assert.equal(state.stale, false);
+    setItems([{ id: "one", name: "One", status: "busy", parentId: null }]);
+    await monitor.refresh();
+    state = await monitor.readState();
+    assert.equal(state.choice, null, "The warm cache is never shown before validating current live status.");
 });
 test("a changed session cannot discard another session's valid result from the same in-flight batch", async () => {
     let finish;

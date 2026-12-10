@@ -12,6 +12,7 @@ import { parseWorkingHours } from "./working-hours.mjs";
 const assessmentVersion = 5;
 const pollInterval = 5000;
 const historyInterval = 10000;
+const historyLifetime = 60000;
 const assessmentInterval = 5000;
 
 async function optionalJson(path) {
@@ -54,6 +55,7 @@ export class FocusMonitor {
         this.sources = new Map();
         this.sourceKeys = new Map();
         this.historyKeys = new Map();
+        this.historyCheckedAt = 0;
         this.details = new Map();
         this.electionUntil = Date.now() + 30000;
         this.abort = new AbortController();
@@ -104,6 +106,25 @@ export class FocusMonitor {
                 this.lastAssessment = previous?.ai?.lastAttemptAt || 0;
                 this.lastAssessmentCompleted = cached.updatedAt;
             }
+            try {
+                const history = await optionalJson(join(this.directory, "attention-history.json"));
+                if (history?.version === 1) {
+                    if (!Number.isFinite(history.checkedAt) || history.checkedAt > Date.now()
+                        || !Array.isArray(history.keys) || history.keys.some(key => !Array.isArray(key)
+                            || key.length !== 2 || key.some(value => typeof value !== "string"))
+                        || !Array.isArray(history.rows) || history.rows.some(row => !row
+                            || typeof row.sessionId !== "string" || typeof row.user !== "string" || typeof row.assistant !== "string")
+                        || !["indexed", "persisted", "none", "unavailable"].includes(history.source)) {
+                        throw new Error("Stored history evidence is invalid; reading fresh session context.");
+                    }
+                    if (Date.now() - history.checkedAt <= historyLifetime) {
+                        this.histories = history.rows;
+                        this.historyKeys = new Map(history.keys);
+                        this.historyCheckedAt = history.checkedAt;
+                        this.historySource = history.source;
+                    }
+                }
+            } catch (error) { this.errors.historyCache = error.message; }
         }
         return acquired;
     }
@@ -234,11 +255,17 @@ export class FocusMonitor {
                     this.historySource = result.source;
                     this.historyFailures = result.failures || [];
                     this.historyKeys = keys;
-                }, () => {
-                    this.histories = [];
-                    this.historySource = "unavailable";
-                    this.historyFailures = [];
-                    this.historyKeys.clear();
+                    this.historyCheckedAt = Date.now();
+                    this.saveHistory(lease);
+                }, error => {
+                    if (error.code === "tool_access_denied") {
+                        this.histories = [];
+                        this.historyKeys.clear();
+                        this.historyCheckedAt = 0;
+                        this.historySource = "unavailable";
+                        this.saveHistory(lease);
+                    }
+                    if (!this.currentHistories().length) this.historySource = "unavailable";
                 });
             }
         }
@@ -295,7 +322,7 @@ export class FocusMonitor {
             delete this.errors[name];
         }).catch(error => {
             if (lease !== this.lease || this.abort.signal.aborted) return;
-            failed();
+            failed(error);
             this.errors[name] = error.message;
         }).finally(async () => {
             if (this.sources.get(name) === task) this.sources.delete(name);
@@ -307,7 +334,20 @@ export class FocusMonitor {
         this.sources.set(name, task);
     }
 
+    saveHistory(lease) {
+        const snapshot = { version: 1, checkedAt: this.historyCheckedAt, rows: this.currentHistories(),
+            keys: [...this.historyKeys], source: this.historySource };
+        this.historyCacheWrite = (this.historyCacheWrite || Promise.resolve()).then(() => {
+            if (lease === this.lease) return atomicJson(join(this.directory, "attention-history.json"), snapshot);
+        }).then(() => {
+            if (lease === this.lease) delete this.errors.historyCache;
+        }, error => {
+            if (lease === this.lease) this.errors.historyCache = error.message;
+        });
+    }
+
     currentHistories() {
+        if (Date.now() - this.historyCheckedAt > historyLifetime) return [];
         return this.histories.filter(item => this.sourceKeys.has(item.sessionId)
             && isIncluded(this.settings, item.sessionId)
             && this.historyKeys.get(item.sessionId) === this.sourceKeys.get(item.sessionId));
@@ -320,7 +360,8 @@ export class FocusMonitor {
         return (this.sessions || []).flatMap(item => {
             if (!isIncluded(this.settings, item.id)) return [];
             if (item.status === "busy" && !item.attentionKind) return [];
-            if (this.historyKeys.get(item.id) !== this.sourceKeys.get(item.id)) return [];
+            if (Date.now() - this.historyCheckedAt > historyLifetime
+                || this.historyKeys.get(item.id) !== this.sourceKeys.get(item.id)) return [];
             const history = historyById.get(item.id);
             if (!item.attentionKind && !history?.assistant?.trim()) return [];
             const evidence = evidenceFor(item, history);
@@ -534,6 +575,7 @@ export class FocusMonitor {
         this.analyzing = false;
         await this.publishQueue;
         await this.cacheWrite?.catch(() => {});
+        await this.historyCacheWrite;
         const lock = this.lock;
         this.lock = null;
         if (lock) await new Promise(resolve => lock.close(resolve));

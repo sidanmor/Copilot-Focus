@@ -1,6 +1,8 @@
 export function decodeTool(result) {
     if (!result || typeof result !== "object" || result.resultType !== "success") {
-        throw new Error(result?.error || result?.textResultForLlm || "The native session tool did not confirm success.");
+        const message = result?.error || result?.textResultForLlm || "The native session tool did not confirm success.";
+        if (["denied", "rejected"].includes(result?.resultType)) throw new FocusError("tool_access_denied", message);
+        throw new Error(message);
     }
     if (result.structuredContent !== undefined) return result.structuredContent;
     const text = result.textResultForLlm;
