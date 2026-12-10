@@ -17,7 +17,7 @@ const roster = [
 ];
 await store.reconcile(roster);
 const actions = [], drafts = new Map(), controllers = new Map();
-let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false;
+let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false, readOnly = false, draftUnavailable = false;
 let sequence = 0;
 const providerId = "11111111-1111-4111-8111-111111111111";
 for (const item of roster) {
@@ -83,6 +83,8 @@ const server = createServer(async (req, res) => {
             if (input.outsideHours !== undefined) outsideHours = input.outsideHours;
             if (input.hoursMissing !== undefined) hoursMissing = input.hoursMissing;
             if (input.draftPrompts !== undefined) draftPrompts = input.draftPrompts;
+            if (input.readOnly !== undefined) readOnly = input.readOnly;
+            if (input.draftUnavailable !== undefined) draftUnavailable = input.draftUnavailable;
             if (input.complete) await controllers.get(input.complete).complete();
             if (input.resetActions) actions.length = 0;
             return json({ ok: true });
@@ -100,12 +102,13 @@ const server = createServer(async (req, res) => {
         if (action === "focus_state") return json(await snapshot());
         if (action === "settings") return json(await store.update(input, roster));
         if (action === "draft") {
+            if (draftUnavailable) return json({ error: "Draft persistence is unavailable.", code: "draft_storage_unavailable" }, 503);
             if (input.message !== undefined) drafts.set(input.sessionId, input.message);
             return json({ message: drafts.get(input.sessionId) || "" });
         }
         if (action === "conversation") {
             if (blockConversation) return;
-            return json({ available: true, source: noCalendar ? "persisted" : "live", messages: [
+            return json({ available: true, canSend: !readOnly, source: noCalendar ? "persisted" : "live", messages: [
                 { id: "u1", role: "user", content: "Compare **these options**, without implementation." },
                 { id: "m1", role: "assistant",
                 content: "## Requested result\n\n**Plan** with `code` and [reference](https://example.com/plan).\n\n- First option\n- Second option\n\n```js\nconst safe = '<script>not executed</script>';\n```\n\n<script>throw 'not executed'</script>\n[unsafe](javascript:alert(1))", timestamp: new Date().toISOString() }],

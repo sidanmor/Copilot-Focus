@@ -7,7 +7,7 @@ import { historyQuery, parseRows } from "./attention.mjs";
 import { createToolBridge } from "./tools.mjs";
 import { readPersistedHistories } from "./history.mjs";
 
-export function createHub(session, tool = createToolBridge(session).execute, readHistory = readPersistedHistories) {
+export function createHub(session, tool = createToolBridge(session).execute, readHistory = readPersistedHistories, readFocusState) {
     const preferencePath = join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "extensions", "focus-arcade", "artifacts", "preferences.json");
     const draftPath = session.workspacePath ? join(session.workspacePath, "files", "focus-arcade-drafts.json") : undefined;
     let snapshotCache;
@@ -126,7 +126,19 @@ export function createHub(session, tool = createToolBridge(session).execute, rea
     }
 
     async function conversation(input) {
-        const item = await findSession(input?.sessionId);
+        const id = input?.sessionId;
+        if (typeof id !== "string" || !id) throw new FocusError("invalid_session", "Choose a session.");
+        let item = { id }, canSend = true;
+        if (id !== session.sessionId) {
+            try { item = await findSession(id); }
+            catch (error) {
+                if (error.code !== "app_tools_unavailable" || !readFocusState) throw error;
+                const state = await readFocusState();
+                item = !state?.stale && !state?.settingsPending && state?.family?.find(value => value.id === id);
+                if (!item) throw new FocusError("stale_selection", "The current Focus family changed or is unavailable. Refresh Focus or use Open chat.");
+                canSend = false;
+            }
+        }
         if (item.id !== session.sessionId) {
             let rows, source = "indexed";
             try {
@@ -147,7 +159,7 @@ export function createHub(session, tool = createToolBridge(session).execute, rea
                     ...(row.requestSource ? { source: row.requestSource } : {}) }] : []),
                 ...(row.assistant ? [{ id: `${row.sessionId}:${row.turn}:assistant`, role: "assistant", content: row.assistant, timestamp: row.timestamp }] : []),
             ]);
-            return { available: indexed.length > 0, source, messages: indexed, links: extractLinks(indexed),
+            return { available: indexed.length > 0, canSend, source, messages: indexed, links: extractLinks(indexed),
                 chatUrl: item.appUrl, indexedAt: rows.length ? rows[rows.length - 1].timestamp : null,
                 note: source === "persisted"
                     ? "Latest saved exchange, not a live transcript. Attachments, tools and older turns are omitted. Open native chat for the full conversation."
@@ -162,7 +174,7 @@ export function createHub(session, tool = createToolBridge(session).execute, rea
             try { await pending; } finally { if (conversationPromise === pending) conversationPromise = undefined; }
         }
         const all = [...messages.values()];
-        return { available: true, source: "live", messages: all.slice(-80), links: extractLinks(all), totalMessages: all.length, note: "Live conversation from this hosting session. Attachments and tool output stay in native chat." };
+        return { available: true, canSend: true, source: "live", messages: all.slice(-80), links: extractLinks(all), totalMessages: all.length, note: "Live conversation from this hosting session. Attachments and tool output stay in native chat." };
     }
 
     async function send(input) {
@@ -174,7 +186,7 @@ export function createHub(session, tool = createToolBridge(session).execute, rea
             return previous.promise;
         }
         const promise = (async () => {
-            const target = await findSession(input.sessionId);
+            const target = input.sessionId === session.sessionId ? { id: session.sessionId } : await findSession(input.sessionId);
             if (target.id === session.sessionId) {
                 const messageId = await session.send({ prompt: input.message });
                 conversationVersion++;

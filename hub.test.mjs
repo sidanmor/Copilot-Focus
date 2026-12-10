@@ -129,3 +129,73 @@ test("an absent indexed tool can display the selected session's saved exchange w
     assert.equal(result.links[0].url, "https://example.com/plan");
     assert.equal(calls.some(([name]) => name === "native"), false);
 });
+
+test("the hosting conversation reads and sends natively without any desktop tools", async () => {
+    const { session, calls } = fixture();
+    session.rpc.tools.getCurrentMetadata = async () => ({ tools: [] });
+    const hub = createHub(session);
+    const conversation = await hub.conversation({ sessionId: "current" });
+    assert.equal(conversation.source, "live");
+    assert.equal(conversation.messages.length, 1);
+    assert.equal(conversation.canSend, true);
+    assert.equal((await hub.send({ sessionId: "current", message: "Hello", requestId: "native-no-roster" })).delivery, "native");
+    assert.deepEqual(calls.map(([name]) => name), ["native"]);
+});
+
+test("a fresh shared family enables read-only saved history, never desktop controls or unrelated session reads", async () => {
+    const { session, calls } = fixture();
+    const metadata = session.rpc.tools.getCurrentMetadata;
+    session.rpc.tools.getCurrentMetadata = async () => ({ tools: [] });
+    const fresh = { stale: false, family: [{ id: "other", appUrl: "ghapp://sessions/other" }] };
+    let shared = fresh, reads = 0;
+    const hub = createHub(session, undefined, async ids => {
+        reads++;
+        assert.deepEqual(ids, ["other"]);
+        return { source: "persisted", failures: [], rows: [{ sessionId: "other", turn: "request",
+            timestamp: "2026-12-10T10:00:00Z", user: "Show my result.", assistant: "Result: https://example.com/result" }] };
+    }, async () => shared);
+    const result = await hub.conversation({ sessionId: "other" });
+    assert.equal(result.available, true);
+    assert.equal(result.canSend, false);
+    assert.equal(result.source, "persisted");
+    assert.equal(result.messages.length, 2);
+    assert.equal(result.chatUrl, "ghapp://sessions/other");
+    assert.equal(result.links[0].url, "https://example.com/result");
+    await assert.rejects(hub.send({ sessionId: "other", message: "Do not send", requestId: "no-control" }), { code: "app_tools_unavailable" });
+    await assert.rejects(hub.openChat({ sessionId: "other" }), { code: "app_tools_unavailable" });
+    for (shared of [{ ...fresh, stale: true }, { ...fresh, settingsPending: true }, { ...fresh, family: [] }, null]) {
+        await assert.rejects(hub.conversation({ sessionId: "other" }), { code: "stale_selection" });
+    }
+    shared = fresh;
+    await assert.rejects(hub.conversation({ sessionId: "unrelated" }), { code: "stale_selection" });
+    assert.equal(reads, 1);
+    assert.deepEqual(calls, []);
+    session.rpc.tools.getCurrentMetadata = metadata;
+    assert.equal((await hub.conversation({ sessionId: "other" })).canSend, true);
+});
+
+test("read-only shared-family access uses indexed history when available and never falls back past access denials", async () => {
+    const { session } = fixture();
+    const metadata = session.rpc.tools.getCurrentMetadata;
+    session.rpc.tools.getCurrentMetadata = async () => ({ tools: [{ name: "session_store_sql" }] });
+    session.rpc.tools.execute = async () => ({ resultType: "success", textResultForLlm: JSON.stringify([
+        { sessionId: "other", turn: 1, timestamp: "2026-12-10T10:00:00Z", user: "Question", assistant: "Answer" },
+    ]) });
+    let sharedReads = 0, persistedReads = 0;
+    const hub = createHub(session, undefined, async () => { persistedReads++; throw new Error("Unexpected persisted read"); }, async () => {
+        sharedReads++;
+        return { stale: false, family: [{ id: "other" }] };
+    });
+    const result = await hub.conversation({ sessionId: "other" });
+    assert.equal(result.source, "indexed");
+    assert.equal(result.canSend, false);
+    assert.equal(result.messages[1].content, "Answer");
+    session.rpc.tools.execute = async () => ({ resultType: "denied", textResultForLlm: "Permission denied" });
+    await assert.rejects(hub.conversation({ sessionId: "other" }), { code: "tool_access_denied" });
+    assert.equal(persistedReads, 0);
+    const before = sharedReads;
+    session.rpc.tools.getCurrentMetadata = metadata;
+    await assert.rejects(hub.conversation({ sessionId: "other" }), { code: "tool_access_denied" });
+    assert.equal(sharedReads, before);
+    assert.equal(persistedReads, 0);
+});

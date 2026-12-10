@@ -235,6 +235,13 @@ request. **Snooze 10 min** temporarily defers the recommendation.
 
 ## Chat and platform limits
 
+Conversation reading is independent of desktop messaging controls. If those
+controls are not registered, a fresh shared Focus family can identify the selected
+session for indexed or saved-history reading. That view shows **Read only**:
+drafts remain editable, but sending requires **Open chat**. The hosting chat uses
+its own SDK history and native send without a desktop-roster lookup. Stale or
+changed shared families are rejected, and access denials never trigger fallback.
+
 The default view shows statistics, the recommended session, time estimate, key controls,
 the next action, next prompts and composer. **Next prompts** appears immediately
 below the recommendation; More ideas and Regenerate are directly accessible.

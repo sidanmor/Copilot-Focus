@@ -27,7 +27,7 @@ const promptPanel = createPromptPanel({
     isLocked: () => sending,
     onSending: value => {
         sending = value;
-        $("message").disabled = value || conversationControlsUnavailable;
+        $("message").disabled = value;
         $("send").disabled = value || conversationControlsUnavailable || !$("message").value.trim();
     },
     onSent: id => {
@@ -156,8 +156,8 @@ async function selectSession(id) {
                 $("send").disabled = !draft.message.trim();
             }
         }
-        await refreshConversation();
-    } catch (error) { if (id === selectedId) notice(error.message, true, "conversation"); }
+    } catch (error) { if (id === selectedId) notice(`Draft could not load: ${error.message}`, true, "draft"); }
+    if (sequence === loading && id === selectedId) await refreshConversation();
 }
 function renderFamily() {
     const key = JSON.stringify([state.family, selectedId, state.choice?.sessionId]);
@@ -191,14 +191,15 @@ async function loadConversation() {
     const data = await api("conversation", { sessionId: id });
     if (id !== selectedId) return;
     lastConversationFetch = Date.now();
-    if (conversationControlsUnavailable) {
-        conversationControlsUnavailable = false;
-        $("message").disabled = sending;
-        $("send").disabled = sending || !$("message").value.trim();
-        $("delivery-note").textContent = id === state.hostSessionId
-            ? "As you"
-            : "Agent message";
-    }
+    conversationControlsUnavailable = data.canSend === false;
+    $("message").disabled = sending;
+    $("send").disabled = sending || conversationControlsUnavailable || !$("message").value.trim();
+    $("delivery-note").textContent = conversationControlsUnavailable ? "Read only"
+        : id === state.hostSessionId ? "As you" : "Agent message";
+    $("delivery-note").title = conversationControlsUnavailable
+        ? "Desktop messaging is unavailable here. You can keep a draft; Open chat to send it."
+        : id === state.hostSessionId ? "Sent as a user message in this chat."
+            : "This runtime can send agent messages to other sessions. Open chat to reply there as you.";
     if (noticeSource === "conversation") notice("");
     $("chat-source").textContent = data.source === "indexed"
         ? "Indexed history · may lag live chat"
@@ -360,7 +361,7 @@ $("switch-now").onclick = async () => {
 };
 $("message").oninput = () => {
     drafts.set(selectedId, $("message").value);
-    $("send").disabled = sending || !$("message").value.trim();
+    $("send").disabled = sending || conversationControlsUnavailable || !$("message").value.trim();
     clearTimeout(draftTimer);
     const id = selectedId, message = $("message").value;
     draftTimer = setTimeout(() => { void saveDraft(id, message); }, 500);
@@ -370,7 +371,11 @@ $("message").onkeydown = event => {
 };
 $("composer").onsubmit = async event => {
     event.preventDefault();
-    if (sending || conversationControlsUnavailable || !selectedId || !$("message").value.trim()) return;
+    if (sending || !selectedId || !$("message").value.trim()) return;
+    if (conversationControlsUnavailable) {
+        notice("Messaging is unavailable here. Open chat to send; your draft is kept.");
+        return;
+    }
     const id = selectedId, message = $("message").value;
     let accepted = false;
     clearTimeout(draftTimer);
@@ -388,7 +393,7 @@ $("composer").onsubmit = async event => {
         notice(accepted ? `Message accepted, but the conversation could not refresh: ${error.message}`
             : `Delivery not confirmed: ${error.message} Check the native chat before retrying. Draft kept.`, true);
     }
-    finally { sending = false; $("message").disabled = conversationControlsUnavailable; $("send").disabled = conversationControlsUnavailable || !$("message").value.trim(); promptPanel.sync(); }
+    finally { sending = false; $("message").disabled = false; $("send").disabled = conversationControlsUnavailable || !$("message").value.trim(); promptPanel.sync(); }
 };
 async function tick() {
     await refresh();

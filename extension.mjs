@@ -128,7 +128,7 @@ const session = await joinSession({
     })] },
 });
 bridge = createToolBridge(session);
-hub = createHub(session, bridge.execute);
+hub = createHub(session, bridge.execute, undefined, () => monitor.readState());
 monitor = new FocusMonitor({
     hub, ownerId: session.sessionId, assess: assessSessions,
     tool: bridge.execute,
