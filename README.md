@@ -2,13 +2,45 @@
 
 A personal Copilot canvas that shows one session needing attention, with its
 parent and nested sessions. Uses documented Copilot theme tokens, not an arcade
-dashboard. The canvas keeps its original `focus-arcade` ID for existing panels.
+dashboard. One Focus plugin delivers **Focus** and **Next prompt suggestions**:
+work from the integrated cards in Focus, or open a session and use its own
+standalone cards. Canvas IDs remain `focus-arcade` and
+`next-prompt-suggestions` for existing panels.
 
 ## Install
 
 Requires Copilot Desktop with canvas extensions, a signed-in Copilot CLI available
 on `PATH` (or `COPILOT_CLI_PATH`), and Node.js 22 or later. No npm dependencies
 are required.
+
+### Plugin (both canvases)
+
+```powershell
+copilot plugin marketplace add sidanmor/Copilot-Focus
+copilot plugin install focus@sidanmor-focus
+```
+
+Enable **focus** through the desktop app's **Customize** plugin controls when
+available. The app/CLI must support the legacy plugin manifest's executable
+`extensions` field; other plugin clients may not implement it. Both eager
+extensions and their full runtime ship in this repository. No separate
+`copilot-next-prompt-suggestions` checkout or installation is required.
+
+**Choose one installation source.** Before enabling the Focus plugin, disable
+the separate `next-prompt-suggestions` plugin and any project copies of either
+extension. If you previously used `install.ps1` or installed standalone user
+extensions, disable those `focus-arcade` / `next-prompt-suggestions` copies in the
+app's extension controls, or move their source outside extension discovery after
+backing them up. Keep runtime data in place: in particular, do not delete
+`$COPILOT_HOME/extensions/focus-arcade/artifacts/` or session drafts.
+Installing the plugin does not automatically disable or remove other copies.
+Never enable both installation methods: they register the same canvas IDs,
+completion observer, command and status tool, and would run duplicate engines.
+
+### User-extension alternative (PowerShell)
+
+If plugin-provided executable extensions are unavailable, install the same two
+runtimes directly instead:
 
 ```powershell
 git clone https://github.com/sidanmor/Copilot-Focus.git
@@ -24,11 +56,28 @@ If you already maintain custom changes in those extensions, back them up before
 installing; their source files are updated. Do not enable another project/plugin
 copy of the suggestions engine at the same time.
 
+### Open and use either canvas
+
 Reload extensions in existing sessions, or restart Copilot Desktop, then open
 **Focus** from Canvases. Other loaded runtimes do not hot-reload when this session
 reloads. An older monitor cannot apply these settings: updated Focus explicitly
-withholds recommendations until a current monitor takes over. Native send cards
-in a newly loaded provider appear after its next naturally completed answer;
+withholds recommendations until a current monitor takes over.
+
+Stay in Focus to read, edit and use its selected session's prompt cards. **Open
+chat** navigates to that session's native conversation. There, open **Next prompt
+suggestions** from Canvases or run `/next-prompts open`. The standalone panel
+opens automatically after the first suggestions result, including recovery of
+an idle session's latest recorded completed exchange on extension load. Focus
+polling does not suppress that opening. Closing the standalone panel suppresses
+automatic reopening until reload; the command still opens it manually.
+Opening/navigating to an already-loaded session is not an extension completion
+event, so a panel closed earlier is not forced open on every navigation.
+
+Canvas placement (left/right) is controlled by Copilot Desktop. The public canvas
+API has no placement option; Focus does not force the standalone panel to the
+left or rearrange other panels. Recovery skips unfinished, aborted and errored
+exchanges; Autopilot requires recorded task completion. If no completed exchange
+is recoverable, native cards wait for the next naturally completed answer.
 Focus can prepare draft suggestions from readable context before then.
 Neither installation nor opening Focus sends messages or approves requests.
 
@@ -98,8 +147,10 @@ Focus reuses the vendored MIT engine from
 [copilot-next-prompt-suggestions](https://github.com/sidanmor/copilot-next-prompt-suggestions).
 See [provider/NOTICE.md](provider/NOTICE.md) and [provider/LICENSE](provider/LICENSE).
 Its original canvas and `/next-prompts` command remain available as another view.
-Both views reuse the same native cards when available. A Focus-connected provider suppresses automatic opening
-of its separate panel for that provider lifetime.
+Both views reuse the same native controller, cards, revisions, Auto setting and
+native sender when available; opening either view does not start another engine.
+The standalone panel retains its normal automatic-opening behavior even when
+Focus is reading that session's cards.
 
 Each loaded native session advertises an authenticated loopback provider under
 `$COPILOT_HOME/extension-data/next-prompt-suggestions/providers/`.
@@ -330,8 +381,15 @@ Shared inclusion/defaults/guidance live there in `focus-settings.json`.
 Drafts remain keyed by target in the hosting session workspace's
 `files/focus-arcade-drafts.json`. A missing workspace is an explicit error.
 
-Each open panel has a loopback-only, token-authenticated HTTP server, closed
-with the panel. There are no remote fonts/assets or third-party analytics.
+Each Focus panel has a loopback-only, token-authenticated HTTP server, closed
+with the panel. Each loaded session's suggestions provider shares one
+authenticated server between Focus and its standalone panel, and stays available
+until that session's runtime shuts down, even with both views closed.
+Native cards, Auto and edit drafts in the standalone view are session-runtime /
+view-local state, as in the original plugin; they are not migrated to a new
+durable settings store. Reload clears that transient state and may regenerate
+cards from completed history. There are no remote fonts/assets or third-party
+analytics.
 
 ## Validation
 
@@ -339,7 +397,9 @@ with the panel. There are no remote fonts/assets or third-party analytics.
 npm test
 ```
 
-Tests use fake transports and do not send real messages or approvals.
+Tests use fake transports and do not send real messages or approvals. Packaging
+tests load both canvases from an isolated plugin copy; installer tests use a
+temporary Copilot home, including preview and repeated-upgrade state preservation.
 Reload extensions after changes; `extensions_manage inspect` shows provider logs.
 The `diagnostics` canvas action reports local desktop-tool availability, leader
 ownership, and the shared source timestamp without executing desktop controls.

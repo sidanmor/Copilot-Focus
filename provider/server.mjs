@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { SuggestionError } from "./suggestions.mjs";
 import { publishProvider } from "./registry.mjs";
 
-export async function startSuggestionServer({ controller, advertise = false, registryDirectory, onFocusView = () => {} }) {
+export async function startSuggestionServer({ controller, advertise = false, registryDirectory }) {
     const providerId = randomUUID();
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all([
@@ -48,7 +48,6 @@ export async function startSuggestionServer({ controller, advertise = false, reg
                 (req.headers["x-suggestions-provider"] && req.headers["x-suggestions-provider"] !== providerId)) {
                 return json(409, { error: "This suggestion provider belongs to a different session or was reloaded." });
             }
-            if (req.headers["x-suggestions-client"] === "focus") onFocusView();
             const apiResult = (value) => json(200, { ...value, sessionId: controller.sessionId, providerId });
             if (req.method === "GET" && url.pathname === "/") {
                 res.writeHead(200, { "Content-Type": assets.get("/").type });

@@ -1,0 +1,146 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { readProvider } from "./provider/registry.mjs";
+
+const root = dirname(fileURLToPath(import.meta.url));
+
+async function fixture(t) {
+    const directory = await mkdtemp(join(tmpdir(), "focus-package-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const source = join(directory, "plugin");
+    await cp(root, source, { recursive: true, filter: path => {
+        const parts = relative(root, path).split(sep);
+        return !parts.some(part => part === ".git" || part === "test-support" || part.endsWith(".test.mjs"));
+    } });
+    return { directory, source };
+}
+
+test("the marketplace plugin loads both canvases from a self-contained copy", async t => {
+    const { directory, source } = await fixture(t);
+    const manifest = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
+    const marketplace = JSON.parse(await readFile(join(source, ".github", "plugin", "marketplace.json"), "utf8"));
+    assert.equal(marketplace.plugins[0].name, manifest.name);
+    assert.equal(marketplace.plugins[0].source, "./");
+    const extensions = join(source, manifest.extensions);
+    assert.deepEqual((await readdir(extensions)).sort(), ["focus-arcade", "next-prompt-suggestions"]);
+    const previousHome = process.env.COPILOT_HOME;
+    process.env.COPILOT_HOME = join(directory, "home");
+    const definitions = [], shutdown = [], notices = [];
+    const session = {
+        sessionId: "isolated-plugin-session",
+        rpc: {
+            metadata: { activity: async () => ({ hasActiveWork: false, abortable: false }) },
+            mode: { get: async () => "interactive" },
+            eventLog: { read: async () => ({ events: [], hasMore: false }) },
+        },
+        on: (type, handler) => { if (type === "session.shutdown") shutdown.push(handler); },
+        log: async message => { notices.push(message); },
+        send: async () => { assert.fail("loading or opening must never send"); },
+    };
+    globalThis.__focusPackageTest = async options => {
+        definitions.push(...options.canvases.definitions);
+        return session;
+    };
+    const hooks = registerHooks({
+        resolve(specifier, context, next) {
+            if (specifier === "@microsoft/copilot-sdk/extension") return { url: "test:focus-package-sdk", shortCircuit: true };
+            if (specifier === "./monitor.mjs" && context.parentURL === pathToFileURL(join(source, "extension.mjs")).href) {
+                return { url: "test:focus-package-monitor", shortCircuit: true };
+            }
+            return next(specifier, context);
+        },
+        load(url, context, next) {
+            if (url === "test:focus-package-sdk") return {
+                format: "module", shortCircuit: true,
+                source: "export const createCanvas = x => x; export class CanvasError extends Error {}; export const joinSession = x => globalThis.__focusPackageTest(x);",
+            };
+            if (url === "test:focus-package-monitor") return {
+                format: "module", shortCircuit: true,
+                source: "export class FocusMonitor { start() {} async stop() {} }",
+            };
+            return next(url, context);
+        },
+    });
+    let focus;
+    t.after(async () => {
+        await focus?.onClose({ instanceId: "package-focus" });
+        for (const handler of shutdown) handler();
+        hooks.deregister();
+        delete globalThis.__focusPackageTest;
+        if (previousHome === undefined) delete process.env.COPILOT_HOME;
+        else process.env.COPILOT_HOME = previousHome;
+    });
+    for (const name of await readdir(extensions)) {
+        await import(pathToFileURL(join(extensions, name, "extension.mjs")).href);
+    }
+    assert.deepEqual(definitions.map(value => value.id).sort(), ["focus-arcade", "next-prompt-suggestions"]);
+    focus = definitions.find(value => value.id === "focus-arcade");
+    const focusPanel = await focus.open({ instanceId: "package-focus", session, sessionId: session.sessionId });
+    const prompts = definitions.find(value => value.id === "next-prompt-suggestions");
+    const promptPanel = await prompts.open({ instanceId: "package-prompts", session, sessionId: session.sessionId });
+    for (const [url, asset] of [[focusPanel.url, "app.js"], [promptPanel.url, "ui.js"]]) {
+        assert.equal((await fetch(url)).status, 200);
+        assert.equal((await fetch(new URL(asset, url))).status, 200);
+    }
+    assert.ok(await readProvider(session.sessionId));
+    await prompts.onClose({ instanceId: "package-prompts" });
+    assert.ok(await readProvider(session.sessionId), "the native provider survives closing its panel");
+    for (const handler of shutdown.splice(0)) handler();
+    const deadline = Date.now() + 2000;
+    while (await readProvider(session.sessionId)) {
+        assert.ok(Date.now() < deadline, "provider shutdown should remove its lease");
+        await delay(10);
+    }
+    assert.deepEqual(notices, []);
+});
+
+test("isolated installer preview and repeated upgrades preserve runtime data", {
+    skip: process.platform !== "win32" && "The user-extension installer requires PowerShell.",
+}, async t => {
+    const { directory, source } = await fixture(t);
+    const home = join(directory, "copilot-home");
+    const install = (...args) => execFileSync("powershell.exe", [
+        "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", join(source, "install.ps1"), "-CopilotHome", home, ...args,
+    ], { encoding: "utf8" });
+    install("-WhatIf");
+    await assert.rejects(readdir(home), { code: "ENOENT" });
+    const preserved = [
+        ["extensions", "focus-arcade", "artifacts", "focus-settings.json"],
+        ["extensions", "focus-arcade", "artifacts", "preferences.json"],
+        ["extensions", "focus-arcade", "artifacts", "monitor.lock"],
+        ["extensions", "next-prompt-suggestions", "artifacts", "draft.json"],
+        ["extension-data", "next-prompt-suggestions", "providers", "existing.json"],
+        ["session-state", "existing", "files", "focus-arcade-drafts.json"],
+    ].map(parts => join(home, ...parts));
+    for (const path of preserved) {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, "preserved runtime state");
+    }
+    const provider = join(home, "extensions", "next-prompt-suggestions");
+    await writeFile(join(provider, "extension.mjs"), "old provider source");
+    for (let pass = 0; pass < 2; pass++) {
+        install();
+        for (const [sourceDir, target] of [
+            [source, join(home, "extensions", "focus-arcade")],
+            [join(source, "provider"), provider],
+        ]) {
+            for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
+                if (!entry.isFile() || !/\.(mjs|js|html|css)$/.test(entry.name)) continue;
+                assert.equal(await readFile(join(target, entry.name), "utf8"),
+                    await readFile(join(sourceDir, entry.name), "utf8"));
+            }
+            assert.equal((await readdir(target)).some(name => name.endsWith(".test.mjs")), false);
+        }
+        for (const path of preserved) assert.equal(await readFile(path, "utf8"), "preserved runtime state");
+        assert.equal(await readFile(join(home, "extensions", "focus-arcade", "provider", "LICENSE"), "utf8"),
+            await readFile(join(source, "provider", "LICENSE"), "utf8"));
+    }
+});

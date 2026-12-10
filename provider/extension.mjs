@@ -6,11 +6,39 @@ import { startSuggestionServer } from "./server.mjs";
 const canvasId = "next-prompt-suggestions";
 const instanceId = "next-prompts-panel";
 let controller;
+let provider;
 let autoOpen = true;
 let opened = false;
 
-async function openPanel() {
+async function openPanel(session) {
     await session.rpc.canvas.open({ canvasId, instanceId, input: {} });
+}
+
+function initializeController(session) {
+    if (controller) {
+        if (controller.sessionId !== session.sessionId) throw new Error("This provider belongs to a different conversation.");
+        return;
+    }
+    controller = new SuggestionController({
+        sessionId: session.sessionId,
+        readContext: (signal, options) => readConversationEvents(
+            (input) => session.rpc.eventLog.read(input), signal, options),
+        readActivity: async () => {
+            const [activity, mode] = await Promise.all([session.rpc.metadata.activity(), session.rpc.mode.get()]);
+            return { ...activity, mode };
+        },
+        generate: generateSuggestions,
+        send: (prompt) => session.send({ prompt }),
+        notify: (message) => session.log(message, { level: "warning" }),
+        onReady: async () => {
+            if (autoOpen && !opened) {
+                opened = true;
+                await openPanel(session);
+            }
+        },
+    });
+    // Both canvases use this provider, including retained panels reopened during join.
+    provider = startSuggestionServer({ controller, advertise: true });
 }
 
 const canvas = createCanvas({
@@ -24,8 +52,9 @@ const canvas = createCanvas({
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         handler: () => controller.snapshot(),
     }],
-    open: async ({ instanceId: panelId, sessionId }) => {
+    open: async ({ sessionId, session }) => {
         if (sessionId !== session.sessionId) throw new Error("This panel belongs to a different conversation.");
+        initializeController(session);
         opened = true;
         return { url: (await provider).url, title: "Next prompt suggestions" };
     },
@@ -38,14 +67,17 @@ const session = await joinSession({
     canvases: { definitions: [canvas] },
     hooks: { handlers: {
         onUserPromptSubmitted: () => { controller?.invalidate(); },
-        onAgentStop: () => { controller?.markNaturalStop(); },
+        onAgentStop: () => {
+            void controller?.markNaturalStop().catch((error) =>
+                session.log(`Next prompt suggestions: ${error.message}`, { level: "error" }));
+        },
     } },
     interaction: { commands: [{
         name: "next-prompts",
         description: "Next prompt suggestions: open, on, off, or status.",
         handler: async ({ args }) => {
             const action = args.trim().toLowerCase() || "open";
-            if (action === "open") return openPanel();
+            if (action === "open") return openPanel(session);
             if (action === "on" || action === "off") controller.setEnabled(action === "on");
             else if (action !== "status") {
                 await session.log("Usage: /next-prompts open|on|off|status");
@@ -63,25 +95,8 @@ const session = await joinSession({
     }] },
 });
 
-controller = new SuggestionController({
-    sessionId: session.sessionId,
-    readContext: (signal) => readConversationEvents(
-        (input) => session.rpc.eventLog.read(input), signal),
-    generate: generateSuggestions,
-    send: (prompt) => session.send({ prompt }),
-    notify: (message) => session.log(message, { level: "warning" }),
-    onReady: async () => {
-        if (autoOpen && !opened) {
-            opened = true;
-            await openPanel();
-        }
-    },
-});
-
 // Keep the session-local provider available even when both views are closed.
-const provider = startSuggestionServer({
-    controller, advertise: true, onFocusView: () => { autoOpen = false; },
-});
+initializeController(session);
 for (const type of ["user.message", "assistant.turn_start", "assistant.message", "session.idle",
     "session.autopilot_stopped", "session.error"]) {
     session.on(type, (event) => {
@@ -95,3 +110,6 @@ session.on("session.shutdown", () => {
         session.log(`Next prompt provider shutdown: ${error.message}`, { level: "warning" }));
 });
 await provider;
+// Recover only recorded completed exchanges, without blocking extension registration on inference.
+void controller.recover().catch((error) =>
+    session.log(`Next prompt suggestions recovery: ${error.message}`, { level: "error" }));
