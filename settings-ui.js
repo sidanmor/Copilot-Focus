@@ -41,7 +41,7 @@ export function createSettingsPanel({ request, onSaved }) {
         if (latest?.settings && state.settings?.revision < latest.settings.revision) return;
         latest = state;
         const settings = state.settings;
-        const ready = !!settings && !state.stale && Array.isArray(state.roster) && state.monitorVersion === 3 && !state.settingsPending;
+        const ready = !!settings && !state.stale && Array.isArray(state.roster) && state.canEditSettings === true && !state.settingsPending;
         const disabled = busy || !ready;
         if (ready && awaitingRevision && settings.revision >= awaitingRevision) {
             awaitingRevision = null;

@@ -17,7 +17,7 @@ const roster = [
 ];
 await store.reconcile(roster);
 const actions = [], drafts = new Map(), controllers = new Map();
-let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false;
+let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false;
 let sequence = 0;
 const providerId = "11111111-1111-4111-8111-111111111111";
 for (const item of roster) {
@@ -46,7 +46,7 @@ async function snapshot() {
         roster.find(value => isIncluded(settings, value.id));
     const family = item?.id === "root" || item?.id === "child" ? roster.slice(0, 2) : item ? [item] : [];
     return {
-        monitorVersion: 5, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
+        monitorVersion: 5, canEditSettings: !stale, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
         hostSessionId: "root", updatedAt: Date.now(), sourceUpdatedAt: Date.now(), settings,
         errors: noCalendar ? { calendar: "Calendar tool not registered." } : {},
         historySource: noCalendar ? "persisted" : "indexed", rankingMode: noCalendar ? "no_calendar" : "calendar",
@@ -82,13 +82,14 @@ const server = createServer(async (req, res) => {
             if (input.noCalendar !== undefined) noCalendar = input.noCalendar;
             if (input.outsideHours !== undefined) outsideHours = input.outsideHours;
             if (input.hoursMissing !== undefined) hoursMissing = input.hoursMissing;
+            if (input.draftPrompts !== undefined) draftPrompts = input.draftPrompts;
             if (input.complete) await controllers.get(input.complete).complete();
             if (input.resetActions) actions.length = 0;
             return json({ ok: true });
         }
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
-            if (!["index.html", "app.js", "prompts.js", "settings-ui.js", "selection.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
+            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
             res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:" });
@@ -104,8 +105,10 @@ const server = createServer(async (req, res) => {
         }
         if (action === "conversation") {
             if (blockConversation) return;
-            return json({ available: true, source: noCalendar ? "persisted" : "live", messages: [{ id: "m1", role: "assistant",
-                content: "Requested result. https://example.com/plan <script>throw 'not executed'</script>", timestamp: new Date().toISOString() }],
+            return json({ available: true, source: noCalendar ? "persisted" : "live", messages: [
+                { id: "u1", role: "user", content: "Compare **these options**, without implementation." },
+                { id: "m1", role: "assistant",
+                content: "## Requested result\n\n**Plan** with `code` and [reference](https://example.com/plan).\n\n- First option\n- Second option\n\n```js\nconst safe = '<script>not executed</script>';\n```\n\n<script>throw 'not executed'</script>\n[unsafe](javascript:alert(1))", timestamp: new Date().toISOString() }],
                 links: [{ url: "https://example.com/plan", label: "Plan", source: "assistant" }], note: "Synthetic fixture." });
         }
         if (action === "prompts") {
@@ -115,8 +118,15 @@ const server = createServer(async (req, res) => {
             if (operation === "enabled") controller.setEnabled(input.enabled);
             if (operation === "more") await controller.moreIdeas(input);
             if (operation === "regenerate") await controller.regenerate(input);
-            if (operation === "select") return json({ ...await controller.select(input), sessionId: input.sessionId, providerId });
-            return json({ ...controller.snapshot(), available: true, providerId });
+            if (operation === "select") {
+                if (draftPrompts) {
+                    const state = controller.snapshot(), card = state.suggestions.find(value => value.id === input.id);
+                    if (!card || input.revision !== state.revision) throw new Error("Stale draft");
+                    return json({ sessionId: input.sessionId, providerId, delivery: "draft", prompt: input.prompt ?? card.prompt });
+                }
+                return json({ ...await controller.select(input), sessionId: input.sessionId, providerId });
+            }
+            return json({ ...controller.snapshot(), available: true, providerId, delivery: draftPrompts ? "draft" : "native" });
         }
         if (action === "send_message") { actions.push({ action: "composer", ...input }); return json({ delivery: input.sessionId === "root" ? "native" : "relay" }); }
         return json({ error: `Unexpected fixture action ${action}` }, 400);

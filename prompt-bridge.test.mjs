@@ -7,6 +7,7 @@ import { SuggestionController } from "./provider/suggestions.mjs";
 import { startSuggestionServer } from "./provider/server.mjs";
 import { publishProvider, readProvider } from "./provider/registry.mjs";
 import { PromptBridge } from "./prompt-bridge.mjs";
+import { FocusSuggestions } from "./focus-prompts.mjs";
 
 async function fixture(t, id = "target") {
     const directory = await mkdtemp(join(tmpdir(), "focus-prompts-"));
@@ -113,4 +114,42 @@ test("network-uncertain submissions are not retried and non-loopback registratio
         providerId: state.providerId, token: "0".repeat(64), origin: "https://example.com" }));
     await assert.rejects(f.bridge.invoke({ sessionId: "target" }), /Invalid.*registration/);
     assert.deepEqual(f.sent, []);
+});
+
+test("missing and cold providers offer only selected-session drafts; native actions never silently reroute", async t => {
+    const f = await fixture(t);
+    const drafts = new FocusSuggestions({
+        readState: async () => ({ stale: false, family: [{ id: "target", status: "idle" }] }),
+        readConversation: async () => ({ available: true, messages: [
+            { role: "user", content: "Plan only." }, { role: "assistant", content: "Two approaches are ready." },
+        ] }),
+        generate: async () => ({ suggestions: [{ label: "Compare", prompt: "Compare the approaches. Do not edit." }] }),
+    });
+    t.after(() => drafts.dispose());
+    const bridge = new PromptBridge({ directory: f.directory, authorize: async id => assert.equal(id, "target"), fallback: drafts });
+    assert.equal((await bridge.invoke({ sessionId: "target" })).delivery, "native");
+    assert.equal(drafts.entries.size, 0);
+    f.controller.invalidate();
+    const state = await bridge.invoke({ sessionId: "target" });
+    assert.equal(state.delivery, "draft");
+    assert.equal(state.enabled, true);
+    await drafts.entries.get("target").work;
+    const ready = await bridge.invoke({ sessionId: "target" });
+    const result = await bridge.invoke({ sessionId: "target", action: "select", providerId: ready.providerId,
+        revision: ready.revision, id: ready.suggestions[0].id });
+    assert.equal(result.delivery, "draft");
+    assert.deepEqual(f.sent, []);
+    const disabled = await bridge.invoke({ sessionId: "target", action: "enabled", enabled: false, providerId: ready.providerId });
+    assert.equal(disabled.enabled, false);
+    assert.equal(f.controller.enabled, false);
+    const offline = new PromptBridge({ directory: f.directory, authorize: async () => {}, fallback: drafts,
+        request: async () => { throw new Error("Connection refused"); } });
+    assert.equal((await offline.invoke({ sessionId: "target" })).delivery, "draft");
+    await assert.rejects(offline.invoke({ sessionId: "target", action: "select", providerId: "native-provider",
+        revision: 1, id: "old" }), /provider changed/);
+    const forbidden = new PromptBridge({ directory: f.directory, authorize: async () => {}, fallback: drafts,
+        request: async () => new Response(JSON.stringify({ error: "Permission denied" }), { status: 403 }) });
+    await assert.rejects(forbidden.invoke({ sessionId: "target" }), /Permission denied/);
+    const missing = new PromptBridge({ directory: join(f.directory, "missing"), authorize: async () => {}, fallback: drafts });
+    assert.equal((await missing.invoke({ sessionId: "target" })).delivery, "draft");
 });

@@ -70,6 +70,7 @@ test("monitor assesses evidence, persists exact reviewed acknowledgments and exp
     assert.equal(state.choice.sessionId, "one");
     assert.equal(state.choice.source, "AI estimate");
     assert.equal(state.calendar.known, true);
+    assert.equal(state.canEditSettings, true);
     await monitor.feedback({ sessionId: "one", evidence: state.choice.evidence, action: "reviewed" });
     state = await monitor.readState();
     assert.equal(state.choice, null);

@@ -8,6 +8,7 @@ import { createToolBridge } from "./tools.mjs";
 import { FocusMonitor } from "./monitor.mjs";
 import { assessSessions } from "./assess.mjs";
 import { PromptBridge } from "./prompt-bridge.mjs";
+import { FocusSuggestions } from "./focus-prompts.mjs";
 
 const servers = new Map();
 let hub;
@@ -19,7 +20,7 @@ const desktopSources = ["list_sessions_and_chats", "get_sessions_status"];
 async function startServer() {
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all(
-        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
+        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
             .map(async ([route, file, type]) => [route, { body: await readFile(new URL(file, import.meta.url)), type }]),
     ));
     const server = createServer(async (req, res) => {
@@ -134,7 +135,12 @@ monitor = new FocusMonitor({
     canMonitor: async () => (await bridge.availability(desktopSources)).available,
     log: message => session.log(message, { level: "warning" }),
 });
+const draftSuggestions = new FocusSuggestions({
+    readState: () => monitor.readState(),
+    readConversation: id => hub.conversation({ sessionId: id }),
+});
 prompts = new PromptBridge({
+    fallback: draftSuggestions,
     authorize: async id => {
         const state = await monitor.readState();
         if (id === session.sessionId || (!state.stale && state.family?.some(item => item.id === id))) return;
@@ -145,4 +151,4 @@ monitor.start();
 // Live event observation requires eager activation, rather than a dormant manifest.
 session.on("user.message", () => { hub.invalidateConversation(); monitor.wake(); });
 session.on("assistant.message", () => { hub.invalidateConversation(); monitor.wake(); });
-session.on("session.shutdown", () => { void monitor.stop(); });
+session.on("session.shutdown", () => { draftSuggestions.dispose(); void monitor.stop(); });

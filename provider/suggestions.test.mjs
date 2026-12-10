@@ -368,14 +368,15 @@ test("edited prompts are validated before sending and are submitted verbatim onc
     assert.deepEqual(sent, [prompt]);
 });
 
-test("disable cancels in-flight work and re-enabling waits for a new completed turn", async () => {
+test("enabling Auto immediately uses an already completed answer without needing another turn", async () => {
     const { controller } = setup();
     controller.setEnabled(false);
     await finish(controller);
     assert.equal(controller.snapshot().status, "disabled");
     controller.setEnabled(true);
+    await controller.generation;
     await controller.observe(idle);
-    assert.equal(controller.snapshot().status, "waiting");
+    assert.equal(controller.snapshot().status, "ready");
     await controller.observe(user("Continue planning."));
     await finish(controller);
     assert.equal(controller.snapshot().status, "ready");
@@ -431,7 +432,7 @@ test("context excludes hidden/tool/child messages and bounds model input", () =>
     for (let i = 0; i < 10; i++) large.push(user("u".repeat(20000)), answer("a".repeat(20000)));
     const context = conversationContext(large);
     assert.ok(context.length <= 8);
-    assert.ok(context.reduce((sum, item) => sum + item.content.length, 0) <= 24000);
+    assert.ok(context.reduce((sum, item) => sum + item.content.length, 0) <= 12000);
     assert.match(context.at(-1).content, /truncated/);
     assert.throws(() => conversationContext([user()]), /No completed/);
 });

@@ -27,14 +27,16 @@ copy of the suggestions engine at the same time.
 Reload extensions in existing sessions, or restart Copilot Desktop, then open
 **Focus** from Canvases. Other loaded runtimes do not hot-reload when this session
 reloads. An older monitor cannot apply these settings: updated Focus explicitly
-withholds recommendations until a current monitor takes over. Suggestion cards
-in a newly loaded provider appear after its next naturally completed answer.
+withholds recommendations until a current monitor takes over. Native send cards
+in a newly loaded provider appear after its next naturally completed answer;
+Focus can prepare draft suggestions from readable context before then.
 Neither installation nor opening Focus sends messages or approves requests.
 
 ## Statistics and selection settings
 
 A compact top toolbar shows Working, Waiting, Review, Postponed and Idle counts,
-plus Unknown when needed. It defaults to **All**, with an **Included** switch.
+plus Unknown when needed. **Counts: All sessions / Focus sessions** changes only
+the statistics scope, not which sessions participate in recommendations.
 Counts include individual nested sessions. Working/Idle reflect native activity;
 Waiting covers input, plan, trust and error attention states. Review counts
 current, unreviewed AI-confirmed included work, not every completed reply.
@@ -67,26 +69,27 @@ cannot be recalled; its excluded or obsolete results are discarded.
 
 ## Integrated next prompts
 
-The selected session's prompt cards appear directly above the composer. This
+The selected session's prompt cards appear below the recommendation, before the
+conversation and composer. This
 includes nested sessions, not just the conversation hosting the canvas:
 
-- Automatic zero-to-three suggestions after natural interactive/plan completion,
+- Native providers generate zero-to-three suggestions after natural interactive/plan completion,
   or Autopilot `task_complete`; no generation merely because an agent is idle.
-- Click a card to send its exact prompt **as you to its owning native session**.
+- Click a native card to send its exact prompt **as you to its owning native session**.
   Edit accepts up to 1,500 characters, preserving exact submitted text.
   Copy never submits or generates.
-- **Options > More ideas** appends distinct cards up to six, retaining existing
+- **More ideas** is always visible beside **Regenerate** and appends distinct cards up to six, retaining existing
   IDs and edit drafts. Regenerate replaces the set; Retry handles generation
   errors. Empty/error append attempts preserve the existing cards.
-- **Auto** is session-local. Manual regeneration remains available after
+- **Auto** defaults on and is session-local. Enabling it for a completed exchange
+  generates immediately instead of waiting for another turn. Manual regeneration remains available after
   completion with Auto off. New activity cancels generation and invalidates cards.
 
 Focus reuses the vendored MIT engine from
 [copilot-next-prompt-suggestions](https://github.com/sidanmor/copilot-next-prompt-suggestions).
 See [provider/NOTICE.md](provider/NOTICE.md) and [provider/LICENSE](provider/LICENSE).
 Its original canvas and `/next-prompts` command remain available as another view.
-Both views share the same controller and generator; Focus does not generate
-duplicate suggestions. A Focus-connected provider suppresses automatic opening
+Both views reuse the same native cards when available. A Focus-connected provider suppresses automatic opening
 of its separate panel for that provider lifetime.
 
 Each loaded native session advertises an authenticated loopback provider under
@@ -94,9 +97,17 @@ Each loaded native session advertises an authenticated loopback provider under
 Focus proxies only the exact selected session's service, with provider identity,
 session identity, revision and duplicate-click validation. Provider credentials
 stay server-side, redirects/non-loopback targets are rejected, and uncertain
-submissions are never automatically retried. A missing provider is an explicit
-reload requirement, never a fallback to another session's prompts. Providers do
-not bootstrap suggestions from an assumed-completed old transcript.
+submissions are never automatically retried. When the exact session has no loaded
+provider or that provider is waiting for its first completed turn, Focus can
+generate **draft-only** follow-ups from that selected session's readable exchange.
+Auto is on by default. **Use prompt** fills the composer and never sends; Copy
+also never sends. Native sending is never impersonated or redirected to another
+session. Busy sessions wait; changed context cancels obsolete drafts. The cache
+is bounded to eight session contexts and repeated polling reuses results.
+
+Draft generation starts in the background so it does not block the Focus view.
+Model input is bounded to 12,000 characters, preserving the original request and
+the latest answer, with concise prompt output to reduce generation latency.
 
 The engine's tool-free worker is separate from Focus's attention model and may
 consume additional Copilot credits. Focus exclusions control attention ranking,
@@ -226,11 +237,14 @@ request. **Snooze 10 min** temporarily defers the recommendation.
 
 The default view shows statistics, the recommended session, time estimate, key controls,
 the next action, next prompts and composer. **Next prompts** appears immediately
-below the recommendation, with a shortcut in the recommendation header and an
-explicit reminder that choosing a card sends as you. **Why this session** contains
+below the recommendation; More ideas and Regenerate are directly accessible.
+The hint distinguishes native sending from drafting. **Why this session** contains
 the ranking explanation and timing breakdown. **Related sessions** and
-**Conversation & links** are collapsed by default, after the primary workflow;
-opening them preserves access to the full family and available history. Wider
+**Conversation** are expanded by default. The conversation uses user bubbles,
+formatted assistant Markdown, safe links and copyable code blocks; raw HTML is
+displayed as text, never executed. A single composer focus ring replaces nested
+outlines. Its compact delivery badge explains whether sending is native or an
+agent message; native chat remains the way to reply as you to another session. Wider
 panels place the family beside the conversation. A separate conversation heading
 appears only when viewing a different member of the family. Calendar context stays
 on one line, with further details in its tooltip. Monitoring metadata lives under

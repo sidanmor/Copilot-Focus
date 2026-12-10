@@ -1,5 +1,6 @@
 import { createPromptPanel } from "./prompts.js";
 import { createSettingsPanel } from "./settings-ui.js";
+import { renderConversation } from "./conversation.js";
 
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
@@ -32,6 +33,18 @@ const promptPanel = createPromptPanel({
     onSent: id => {
         notice("Prompt accepted by the selected chat as you.");
         if (id === selectedId) void refreshConversation();
+    },
+    onCompose: (prompt, id) => {
+        if (id !== selectedId) throw new Error("The selected session changed. Choose a current prompt.");
+        if ($("message").value.trim() && $("message").value !== prompt) {
+            throw new Error("Your message draft is kept. Copy this suggestion or clear the draft first.");
+        }
+        clearTimeout(draftTimer);
+        $("message").value = prompt;
+        drafts.set(id, prompt);
+        void saveDraft(id, prompt);
+        $("send").disabled = sending || conversationControlsUnavailable;
+        $("message").focus();
     },
 });
 const settingsPanel = createSettingsPanel({
@@ -123,10 +136,12 @@ async function selectSession(id) {
     $("send").disabled = !$("message").value.trim();
     const native = id === state.hostSessionId;
     $("composer-label").textContent = native ? "Reply" : "Message agent";
-    $("send").textContent = native ? "Send" : "Send relay";
+    $("send").textContent = native ? "Send" : "Send to agent";
     $("delivery-note").textContent = native
-        ? "Sent as you."
-        : "Agent relay, not a reply as you.";
+        ? "As you"
+        : "Agent message";
+    $("delivery-note").title = native ? "Sent as a user message in this chat."
+        : "This runtime can send agent messages to other sessions. Open chat to reply there as you.";
     messageKey = "";
     $("conversation").textContent = "Loading conversation…";
     $("links").replaceChildren();
@@ -170,20 +185,6 @@ function renderFamily() {
         $("family").append(row);
     }
 }
-function linkify(element, text) {
-    const pattern = /(?:https?:\/\/|ghapp:\/\/)[^\s<>"'`]+/g;
-    let start = 0;
-    for (const match of text.matchAll(pattern)) {
-        element.append(document.createTextNode(text.slice(start, match.index)));
-        let raw = match[0].replace(/[.,;:!?]+$/, "");
-        while (raw.endsWith(")") && (raw.match(/\)/g)?.length || 0) > (raw.match(/\(/g)?.length || 0)) raw = raw.slice(0, -1);
-        const anchor = node("a", "", raw);
-        anchor.href = raw; anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
-        element.append(anchor, document.createTextNode(match[0].slice(raw.length)));
-        start = match.index + match[0].length;
-    }
-    element.append(document.createTextNode(text.slice(start)));
-}
 async function loadConversation() {
     if (!selectedId) return;
     const id = selectedId;
@@ -195,8 +196,8 @@ async function loadConversation() {
         $("message").disabled = sending;
         $("send").disabled = sending || !$("message").value.trim();
         $("delivery-note").textContent = id === state.hostSessionId
-            ? "Sent as you."
-            : "Agent relay, not a reply as you.";
+            ? "As you"
+            : "Agent message";
     }
     if (noticeSource === "conversation") notice("");
     $("chat-source").textContent = data.source === "indexed"
@@ -218,7 +219,7 @@ async function loadConversation() {
             ? message.source?.startsWith("agent-") ? "Agent relay" : "You" : "Copilot");
         if (message.timestamp) label.append(node("span", "message-time", new Date(message.timestamp).toLocaleString()));
         const content = node("div", "message-content");
-        linkify(content, message.content);
+        renderConversation(content, message.content);
         block.append(label, content);
         container.append(block);
     }
@@ -334,10 +335,6 @@ async function refresh() {
     finally { refreshing = false; $("refresh").disabled = false; }
 }
 $("refresh").onclick = refresh;
-$("show-prompts").onclick = () => {
-    $("prompt-panel").scrollIntoView({ block: "start" });
-    $("prompt-panel").focus({ preventScroll: true });
-};
 for (const tab of ["chat", "links"]) $(`tab-${tab}`).onclick = () => {
     $("conversation").hidden = tab !== "chat";
     $("links").hidden = tab !== "links";

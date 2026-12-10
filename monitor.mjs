@@ -185,6 +185,7 @@ export class FocusMonitor {
             stale: stale || !!(this.runtimeUnavailable && ownsState),
             errors: { ...state.errors, ...errors },
             hostSessionId: this.ownerId, settings,
+            canEditSettings: !stale && state.monitorVersion === assessmentVersion && Array.isArray(state.roster),
             ...(settingsPending ? { settingsPending: true, phase: "updating_settings", choice: null, family: [] } : {}) };
     }
 

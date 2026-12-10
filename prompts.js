@@ -1,4 +1,4 @@
-export function createPromptPanel({ request, isLocked, onSending, onSent }) {
+export function createPromptPanel({ request, isLocked, onSending, onSent, onCompose }) {
     const $ = id => document.getElementById(id);
     const cards = $("prompt-cards");
     const edits = new Map();
@@ -32,16 +32,20 @@ export function createPromptPanel({ request, isLocked, onSending, onSent }) {
             revision: scope.state.revision, ...extra };
         scope.pending = true;
         error();
-        if (action === "select") { submitting = true; onSending(true); }
+        const nativeSend = action === "select" && scope.state.delivery !== "draft";
+        if (action === "select") submitting = true;
+        if (nativeSend) onSending(true);
         controls();
         try {
             const result = await request(input);
-            if (action === "select") onSent(scope.id);
+            if (action === "select" && result.delivery === "draft") onCompose(result.prompt, scope.id);
+            else if (action === "select") onSent(scope.id);
             else if (scope === view) render(result);
         } catch (failure) {
             if (scope === view) error(failure.message);
         } finally {
-            if (action === "select") { submitting = false; onSending(false); }
+            if (action === "select") submitting = false;
+            if (nativeSend) onSending(false);
             scope.pending = false;
             if (scope === view) { await refresh(); controls(); }
         }
@@ -59,7 +63,9 @@ export function createPromptPanel({ request, isLocked, onSending, onSent }) {
         const previous = view.state;
         if (previous?.providerId === state.providerId && previous.revision > state.revision) return;
         view.state = state;
-        $("prompt-auto").checked = state.enabled ?? false;
+        $("prompt-auto").checked = state.enabled ?? true;
+        const draftOnly = state.delivery === "draft";
+        $("prompt-hint").textContent = draftOnly ? "Choose a prompt to draft a message." : "Choose a prompt to send as you.";
         $("prompt-status").textContent = state.available && state.status === "ready" ? "" : state.message;
         $("prompt-status").hidden = !$("prompt-status").textContent;
         if (!state.available) { controls(); return; }
@@ -77,14 +83,14 @@ export function createPromptPanel({ request, isLocked, onSending, onSent }) {
             card.dataset.id = suggestion.id;
             const send = element("button", "prompt-send");
             send.type = "button";
-            send.title = `Send as you to this session:\n${suggestion.prompt}`;
-            send.setAttribute("aria-label", `Send prompt: ${suggestion.label}`);
+            send.title = `${draftOnly ? "Use prompt without sending" : "Send as you to this session"}:\n${suggestion.prompt}`;
+            send.setAttribute("aria-label", `${draftOnly ? "Use" : "Send"} prompt: ${suggestion.label}`);
             send.append(element("strong", "", suggestion.label), element("span", "prompt-preview", suggestion.prompt));
             send.onclick = () => { void act("select", { id: suggestion.id }); };
             const actions = element("div", "prompt-actions");
             const edit = element("button", "button subtle-button", "Edit");
             edit.type = "button";
-            edit.setAttribute("aria-label", `Edit & send: ${suggestion.label}`);
+            edit.setAttribute("aria-label", `${draftOnly ? "Edit draft" : "Edit & send"}: ${suggestion.label}`);
             const copy = element("button", "button subtle-button", "Copy");
             copy.type = "button";
             copy.setAttribute("aria-label", `Copy prompt: ${suggestion.label}`);
@@ -105,7 +111,7 @@ export function createPromptPanel({ request, isLocked, onSending, onSent }) {
             textarea.value = saved.get(suggestion.id)?.text ?? suggestion.prompt;
             textarea.oninput = () => saved.set(suggestion.id, { text: textarea.value, open: true });
             const footer = element("div", "prompt-actions");
-            const submit = element("button", "button primary", "Send as you");
+            const submit = element("button", "button primary", draftOnly ? "Use prompt" : "Send as you");
             submit.type = "submit";
             const cancel = element("button", "button subtle-button", "Cancel");
             cancel.type = "button";

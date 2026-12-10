@@ -27,7 +27,7 @@
                 <span id="stat-unknown" title="Native status is unknown" hidden>Unknown <strong id="count-unknown">-</strong></span>
             </div>
             <div class="toolbar-options">
-                <select id="statistics-scope" aria-label="Statistics scope" disabled><option value="all">All</option><option value="included">Included</option></select>
+                <label class="counts-scope" title="Changes these counts only, not which sessions Focus recommends.">Counts <select id="statistics-scope" aria-label="Count sessions" disabled><option value="all">All sessions</option><option value="included">Focus sessions</option></select></label>
                 <details id="focus-settings">
                     <summary id="settings-summary">Settings</summary>
                     <div class="settings-popover">
@@ -55,7 +55,7 @@
         <section id="empty-state" class="empty-state"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><h2 id="empty-title">Looking across your sessions</h2><p id="empty-description">Checking live waiting states and available conversation context.</p></section>
         <section id="focus-content" hidden>
             <section class="recommendation" aria-label="Recommended next session">
-                <div class="section-label"><span id="recommendation-label">Up next</span><div class="recommendation-meta"><span id="estimate" class="badge"></span><button id="show-prompts" class="prompt-shortcut" type="button">Next prompts ↓</button></div></div>
+                <div class="section-label"><span id="recommendation-label">Up next</span><span id="estimate" class="badge"></span></div>
                 <h2 id="recommended-name"></h2>
                 <p id="next-action"></p>
                 <p id="window-note" class="muted" hidden></p>
@@ -78,33 +78,33 @@
                 <div id="pending-switch" class="pending-switch" role="status" hidden><span>A new item needs you. Your draft is safe.</span><button id="switch-now" class="button">Switch now</button></div>
                 <section id="prompt-panel" class="prompt-panel" aria-label="Next prompt suggestions for selected session" tabindex="-1" hidden>
                     <div class="prompt-heading"><h3>Next prompts</h3><div class="prompt-options">
-                        <label class="muted"><input id="prompt-auto" type="checkbox" disabled>Auto</label>
-                        <details><summary class="muted">Options</summary><div class="prompt-actions">
-                            <button id="prompt-more" class="button" type="button" disabled>More ideas</button>
-                            <button id="prompt-regenerate" class="button" type="button" disabled>Regenerate</button>
-                        </div></details>
+                        <label class="muted" title="Automatically prepare suggestions for the selected session. Never sends a message automatically."><input id="prompt-auto" type="checkbox" checked disabled>Auto</label>
                     </div></div>
-                    <p class="prompt-hint muted">Select a prompt to send as you.</p>
+                    <p id="prompt-hint" class="prompt-hint muted">Preparing follow-ups for this session.</p>
                     <p id="prompt-status" class="muted" role="status"></p>
                     <div id="prompt-cards"></div>
+                    <div class="prompt-actions prompt-tools">
+                        <button id="prompt-more" class="button subtle-button" type="button" disabled>More ideas</button>
+                        <button id="prompt-regenerate" class="button subtle-button" type="button" disabled>Regenerate</button>
+                    </div>
                     <p id="prompt-error" class="notice error" role="status" hidden></p>
                 </section>
-                <form id="composer" class="composer">
-                    <label id="composer-label" for="message">Reply</label>
-                    <p id="delivery-note" class="muted"></p>
-                    <textarea id="message" rows="2" maxlength="32000" placeholder="Write a message…" disabled></textarea>
-                    <div class="composer-footer"><span class="muted" title="Shift+Enter for a new line">Enter to send</span><button id="send" class="button primary" disabled>Send</button></div>
-                </form>
-                <div id="notice" class="notice" role="status" aria-live="polite"></div>
-                <details class="history-section">
-                    <summary>Conversation &amp; links</summary>
+                <details class="history-section" open>
+                    <summary>Conversation</summary>
                     <p id="chat-source" class="muted"></p>
                     <div class="tabs" role="group" aria-label="Chat display"><button id="tab-chat" class="tab active" aria-pressed="true">Conversation</button><button id="tab-links" class="tab" aria-pressed="false">Links <span id="link-count" class="badge" hidden>0</span></button></div>
                     <div id="conversation" class="conversation" role="log" aria-label="Conversation"></div>
                     <div id="links" class="links" hidden></div>
                 </details>
+                <form id="composer" class="composer">
+                    <label id="composer-label" for="message">Reply</label>
+                    <span id="delivery-note" class="delivery-badge muted"></span>
+                    <textarea id="message" rows="2" maxlength="32000" placeholder="Write a message…" disabled></textarea>
+                    <div class="composer-footer"><span class="muted" title="Shift+Enter for a new line">Enter to send</span><button id="send" class="button primary" disabled>Send</button></div>
+                </form>
+                <div id="notice" class="notice" role="status" aria-live="polite"></div>
             </section>
-            <details class="family-section">
+            <details class="family-section" open>
                 <summary><span>Related sessions</span><span id="family-count" class="muted"></span></summary>
                 <div id="family" role="group" aria-label="Recommended session and nested sessions"></div>
             </details>
@@ -117,7 +117,7 @@
                 <p>Mark reviewed hides this result until it changes. Snooze lasts 10 minutes. Neither approves requests nor changes unread status.</p>
                 <p>Monitoring requires an app-connected Copilot runtime. Calendar is optional: without it, Focus ranks priority, effort and switching cost without a time-window limit. Indexed or saved history may lag or be incomplete. Use native chat for authoritative history, approvals and replies as you.</p>
                 <p>Sessions refresh about every 5 seconds, history every 10 seconds and calendar every 5 minutes. AI ranks changed work in small batches and may consume Copilot credits.</p>
-                <p>Suggestion cards send as you through the selected session's loaded suggestion provider. Copy never sends. Options contains More ideas and Regenerate. Auto is per session; generation may use Copilot credits. Older sessions need extensions reloaded, then a completed answer.</p>
+                <p>With a loaded suggestion provider, cards can send as you. Otherwise, Focus prepares draft suggestions from the selected session's readable context. Use prompt fills the message box without sending; Copy never sends. Auto is on by default and generation may use Copilot credits.</p>
                 <p>Statistics count individual sessions, including nested sessions. Review and Postponed can overlap native statuses. Excluded sessions are never candidates or analyzed by the Focus ranking model; their names may remain visible as family context.</p>
             </details>
         </footer>

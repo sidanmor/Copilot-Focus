@@ -58,15 +58,15 @@ export function conversationContext(events) {
     // A long, multi-message answer must not evict the request that started it.
     if (request && !recent.includes(request)) recent[0] = request;
     const selected = [];
-    const requestContent = request ? boundedText(request.data.content, 4000) : "";
-    let remaining = 24000 - requestContent.length;
+    const requestContent = request ? boundedText(request.data.content, 3000) : "";
+    let remaining = 12000 - requestContent.length;
     for (const event of recent.reverse()) {
         if (event === request) {
             selected.unshift({ role: "user", content: requestContent });
             continue;
         }
         if (remaining < 200) continue;
-        const limit = selected.length === 0 ? 8000 : 4000;
+        const limit = selected.length === 0 ? 5000 : 2000;
         const content = boundedText(event.data.content, Math.min(remaining, limit));
         selected.unshift({ role: event.type === "user.message" ? "user" : "assistant", content });
         remaining -= content.length;
@@ -159,11 +159,15 @@ export class SuggestionController {
     }
 
     setEnabled(enabled) {
+        if (this.enabled === enabled) return;
         this.enabled = enabled;
         this.epoch++;
         this.abort?.abort();
         this.update(enabled ? "waiting" : "disabled", enabled ?
             "Suggestions will appear after the next completed answer." : "Automatic suggestions are off.");
+        if (enabled && this.completed && !this.busy) {
+            this.generation = this.generateForCompletedTurn().catch(error => this.update("error", `Suggestions unavailable: ${error.message}`));
+        }
     }
 
     markNaturalStop() {

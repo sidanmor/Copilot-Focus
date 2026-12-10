@@ -5,10 +5,11 @@ const paths = { state: "/api/state", enabled: "/api/enabled", regenerate: "/api/
     more: "/api/more", select: "/api/select" };
 
 export class PromptBridge {
-    constructor({ authorize, directory, request = fetch }) {
+    constructor({ authorize, directory, request = fetch, fallback }) {
         this.authorize = authorize;
         this.directory = directory;
         this.request = request;
+        this.fallback = fallback;
     }
 
     async invoke(input) {
@@ -18,6 +19,10 @@ export class PromptBridge {
         }
         await this.authorize(sessionId);
         const provider = await readProvider(sessionId, this.directory);
+        if (this.fallback && (!provider || (action !== "state" && this.fallback.owns(sessionId, providerId)))) {
+            if (action === "enabled" && provider) await this.invoke({ sessionId, action, enabled, providerId: provider.providerId });
+            return this.fallback.invoke(input);
+        }
         if (!provider) {
             if (action !== "state") throw new FocusError("suggestions_unavailable", "This session's suggestion provider is not loaded.");
             return { sessionId, available: false, status: "unavailable",
@@ -51,6 +56,7 @@ export class PromptBridge {
             });
             text = await response.text();
         } catch (error) {
+            if (action === "state" && this.fallback && (!response || response.ok)) return this.fallback.invoke(input);
             throw new FocusError(action === "select" ? "suggestion_delivery_uncertain" : "suggestions_unavailable",
                 action === "select" ? `Submission not confirmed. Check native chat before retrying. ${error.message}`
                     : `Suggestion provider unavailable: ${error.message}`);
@@ -69,6 +75,9 @@ export class PromptBridge {
                 typeof item.prompt !== "string" || item.prompt.length > 1500))) {
             throw new FocusError("invalid_suggestions_response", "The suggestion provider returned invalid cards.");
         }
-        return { ...result, available: true };
+        if (this.fallback && ["waiting", "disabled"].includes(result.status) && !result.canRegenerate && action !== "select") {
+            return this.fallback.invoke({ sessionId, action: "state" }, { enabled: result.enabled });
+        }
+        return { ...result, available: true, delivery: "native" };
     }
 }
