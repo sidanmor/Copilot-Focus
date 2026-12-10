@@ -235,15 +235,19 @@ async function loadConversation() {
     }
 }
 function showCalendar(calendar, failure) {
-    if (!calendar?.known) {
-        $("calendar-label").textContent = "No calendar · ranking without time limits";
+    if (!calendar?.known || !calendar.workingHoursKnown) {
+        $("calendar-label").textContent = calendar?.known || calendar?.unavailableReason === "working_hours"
+            ? "Working hours unknown · no time budget" : "No calendar · ranking without time limits";
         $("calendar-detail").textContent = `Focus still ranks priority, effort and context-switch cost. No free-time window is assumed.${failure ? ` ${failure}` : ""}`;
+    } else if (calendar.outsideWorkingHours) {
+        $("calendar-label").textContent = "Outside working hours · 0 min available";
+        $("calendar-detail").textContent = `Working-hours zone: ${calendar.workingTimeZone}. ${calendar.nextWorkStartsAt ? `Work resumes ${new Date(calendar.nextWorkStartsAt).toLocaleString([], { timeZone: calendar.workingTimeZone })}.` : "No upcoming working period found."} Focus continues recommending work without counting non-working time.`;
     } else if (calendar.inMeeting) {
         $("calendar-label").textContent = `Busy until ${time(calendar.busyUntil)}`;
         $("calendar-detail").textContent = "Recommendations are for after your current event.";
     } else {
-        $("calendar-label").textContent = calendar.noBusyEventInWindow ? "Calendar clear for 24 hours" : `${minutes(Math.max(0, (calendar.freeUntil - Date.now()) / 60000))} free · next event ${time(calendar.freeUntil)}`;
-        $("calendar-detail").textContent = `Checked ${time(calendar.checkedAt)}. Free, cancelled and declined events are excluded.`;
+        $("calendar-label").textContent = `${minutes(Math.max(0, (calendar.freeUntil - Date.now()) / 60000))} working time · ${calendar.limitReason === "workday_end" ? "until work ends" : "until next event"}`;
+        $("calendar-detail").textContent = `Checked ${time(calendar.checkedAt)}. Limited to configured working days and hours in ${calendar.workingTimeZone}. Free, cancelled and declined events are excluded.`;
     }
     $("calendar-label").title = $("calendar-detail").textContent;
 }
@@ -308,7 +312,8 @@ async function applyState(next, force = false) {
     $("next-action").textContent = next.choice.nextAction;
     $("costs").textContent = `${next.choice.source} · ${next.choice.confidence} confidence · ${next.choice.effort} effort. Read ${estimatedMinutes(next.choice.readingMinutes)}, act ${estimatedMinutes(next.choice.actionMinutes)}, switch ${next.choice.switchMinutes ? estimatedMinutes(next.choice.switchMinutes) : "0 min"}.`;
     $("window-note").hidden = next.choice.fits !== false;
-    $("window-note").textContent = next.calendar?.inMeeting ? "For after your current event." : "Longer than your current free window.";
+    $("window-note").textContent = next.calendar?.outsideWorkingHours ? "For your next working period."
+        : next.calendar?.inMeeting ? "For after your current event." : "Longer than your current working-time window.";
     $("reviewed").hidden = next.choice.explicit;
     renderFamily();
     if (familyChanged || recommendationChanged || !next.family.some(value => value.id === selectedId)) {

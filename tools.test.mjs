@@ -25,10 +25,12 @@ test("resolves registered app and calendar names rather than assuming unqualifie
     const { bridge, calls } = fixture([
         { name: "functions.list_sessions_and_chats" },
         { name: "mcp_calendar_view", mcpServerName: "calendar", mcpToolName: "ListCalendarView" },
+        { name: "mcp_mailbox_settings", mcpServerName: "calendar", mcpToolName: "GetUserDateAndTimeZoneSettings" },
     ]);
     await bridge.execute("list_sessions_and_chats", {});
     await bridge.execute("calendar-ListCalendarView", {});
-    assert.deepEqual(calls.map(call => call.name), ["functions.list_sessions_and_chats", "mcp_calendar_view"]);
+    await bridge.execute("calendar-GetUserDateAndTimeZoneSettings", { userIdentifier: "me" });
+    assert.deepEqual(calls.map(call => call.name), ["functions.list_sessions_and_chats", "mcp_calendar_view", "mcp_mailbox_settings"]);
 });
 test("missing app tools are not invoked, and later registration recovers without caching the failure", async () => {
     const { bridge, calls, setTools } = fixture([]);
@@ -43,6 +45,7 @@ test("monitor eligibility checks registration without executing desktop controls
     const names = ["list_sessions_and_chats", "get_sessions_status"];
     assert.deepEqual(await bridge.availability(names), { available: false, missing: names });
     await assert.rejects(bridge.execute("session_store_sql", {}), { code: "history_unavailable" });
+    await assert.rejects(bridge.execute("calendar-GetUserDateAndTimeZoneSettings", {}), { code: "working_hours_unavailable" });
     setTools([{ name: "functions.list_sessions_and_chats" }, { name: "functions.get_sessions_status" }]);
     assert.deepEqual(await bridge.availability(names), { available: true, missing: [] });
     assert.equal(calls.length, 0);

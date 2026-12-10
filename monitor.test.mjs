@@ -34,6 +34,10 @@ function fixture(assess, canMonitor = async () => true) {
         tool: async (name, args) => {
             calls.push([name, args]);
             if (name === "session_store_sql") return rows;
+            if (name === "calendar-GetUserDateAndTimeZoneSettings") return { workingHours: {
+                daysOfWeek: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"],
+                startTime: "00:00:00", endTime: "23:59:59", timeZone: { name: "UTC" },
+            } };
             if (name === "calendar-ListCalendarView") {
                 if (failCalendar) throw new Error("Calendar denied");
                 return { value: [] };
@@ -123,7 +127,7 @@ test("an updated follower promptly takes over when an older monitor reloads", { 
     assert.ok(next.lock, "An updated follower should acquire the released lock without a fifteen-second pause.");
     assert.ok(performance.now() - started < 1500);
     await next.refresh();
-    assert.equal((await next.readState()).monitorVersion, 4);
+    assert.equal((await next.readState()).monitorVersion, 5);
 });
 test("an unrelated service on the lock port is reported rather than mistaken for a healthy monitor", async () => {
     const monitor = fixture().monitor;
@@ -253,7 +257,7 @@ test("live requests and subsequent polls do not wait for blocked history, calend
     assert.equal(state.choice.sessionId, "one");
     assert.equal(state.choice.source, "Live waiting state");
     assert.equal(state.calendar.known, false);
-    assert.equal(monitor.sources.size, 3);
+    assert.equal(monitor.sources.size, 4);
     setItems([{ id: "two", name: "Two", status: "attention", attentionKind: "input", question: "Choose A?", parentId: null }]);
     await monitor.refresh();
     state = await monitor.readState();
@@ -554,4 +558,38 @@ test("missing history and calendar never hide a live waiting request or fabricat
     assert.equal(state.candidateCount, 1);
     assert.equal(state.historySource, "unavailable");
     assert.match(state.errors.history, /unavailable/);
+});
+
+test("working hours are an independent optional source, failures cannot turn evenings into a time budget", async () => {
+    const { monitor, calls } = fixture();
+    const tool = monitor.tool;
+    let fail = true;
+    monitor.tool = async (name, args) => {
+        if (name === "calendar-GetUserDateAndTimeZoneSettings" && fail) throw new Error("Working hours denied");
+        return tool(name, args);
+    };
+    await monitor.acquire();
+    await monitor.refresh();
+    await settled(monitor);
+    let state = await monitor.readState();
+    assert.equal(state.calendar.known, false);
+    assert.equal(state.calendar.availableMinutes, null);
+    assert.equal(state.calendar.unavailableReason, "working_hours");
+    assert.match(state.errors.workingHours, /denied/);
+    assert.equal(state.choice.sessionId, "one");
+    fail = false;
+    monitor.lastWorkingHours = 0;
+    await monitor.refresh();
+    await settled(monitor);
+    state = await monitor.readState();
+    assert.equal(state.calendar.known, true);
+    assert.equal(state.calendar.workingHoursKnown, true);
+    assert.equal(state.errors.workingHours, undefined);
+    assert.equal(calls.filter(([name]) => name === "calendar-ListCalendarView").length, 1, "Recover settings without refetching calendar or blocking the roster.");
+    monitor.workingHoursCheckedAt = Date.now() - 7 * 60000;
+    monitor.lastWorkingHours = Date.now();
+    await monitor.publish();
+    state = await monitor.readState();
+    assert.equal(state.calendar.known, false, "A new refresh attempt cannot renew old working-hours evidence.");
+    assert.equal(state.calendar.availableMinutes, null);
 });

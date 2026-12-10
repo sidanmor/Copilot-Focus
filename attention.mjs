@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { FocusError } from "./model.mjs";
+import { workingWindow } from "./working-hours.mjs";
 
 export function digest(value) {
     return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -67,7 +68,7 @@ function utc(value) {
     return NaN;
 }
 
-export function calendarAvailability(calendar, now = Date.now()) {
+export function calendarAvailability(calendar, now = Date.now(), workingHours) {
     if (!Array.isArray(calendar?.value)) throw new Error("Calendar response did not contain events.");
     if (calendar["@odata.nextLink"] || calendar.value.length >= 150) throw new Error("Calendar window is incomplete; availability is unknown.");
     const blocks = calendar.value.filter(event => !event.isCancelled
@@ -84,9 +85,14 @@ export function calendarAvailability(calendar, now = Date.now()) {
     }
     const current = merged.find(block => block.start <= now);
     const next = blocks.find(block => block.start > now);
+    const work = workingHours ? workingWindow(workingHours, now) : null;
+    const eventLimit = current ? null : next ? next.start : now + 24 * 60 * 60000;
+    const freeUntil = work?.outsideWorkingHours ? now : work && !current ? Math.min(eventLimit, work.workEndsAt) : eventLimit;
     return {
         known: true, inMeeting: !!current,
-        freeUntil: current ? null : next ? next.start : now + 24 * 60 * 60000,
+        freeUntil,
+        ...(work ? { ...work, workingHoursKnown: true, limitReason: work.outsideWorkingHours ? "outside_working_hours"
+            : current ? "meeting" : freeUntil === work.workEndsAt ? "workday_end" : "meeting" } : {}),
         busyUntil: current?.end || null,
         checkedAt: now,
         horizonEnd: now + 24 * 60 * 60000,

@@ -135,6 +135,21 @@ cost, without a calendar-fit penalty or fabricated free-time window. The canvas
 shows **No calendar · ranking without time limits**; calendar diagnostics remain
 in the tooltip and diagnostics action, rather than a blocking error banner.
 
+The time budget uses `GetUserDateAndTimeZoneSettings` working days, start/end
+times and the **working-hours** time zone (which can differ from the mailbox or
+computer zone). During work it stops at the earlier of the next busy event or
+the end of the current shift. It never counts evenings, weekends or a gap
+between shifts as one continuous focus window. Outside work it shows zero
+available minutes, but keeps recommending sessions for the next working period.
+Busy calendar blocks, including scheduled breaks, still interrupt the window.
+No unscheduled break is invented. Settings refresh every five minutes.
+
+If working hours cannot be read or validated, Focus reports an unknown working
+budget and continues ranking without a time-fit constraint; it never falls back
+to claiming that the whole evening is free. IANA time-zone IDs are supported
+through `Intl`, with explicit mappings for UTC, Israel Standard Time and GTB
+Standard Time. Unmapped Windows IDs are reported as unsupported, not guessed.
+
 If `session_store_sql` is not registered, Focus reads local durable journals
 through the SDK's documented `sessions.readPersistedEvents` API. A short-lived
 empty SDK runtime reads only included roster session IDs; it never creates,

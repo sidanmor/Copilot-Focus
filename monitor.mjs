@@ -7,8 +7,9 @@ import { digest, calendarAvailability, evidenceFor, familyOf, chooseAttention, v
 import { FocusError } from "./model.mjs";
 import { FocusSettings, defaultSettings, isIncluded, statistics, selectionTree, descendantIds } from "./settings.mjs";
 import { createAttentionHistoryReader } from "./history.mjs";
+import { parseWorkingHours } from "./working-hours.mjs";
 
-const assessmentVersion = 4;
+const assessmentVersion = 5;
 const pollInterval = 5000;
 const historyInterval = 10000;
 const assessmentInterval = 5000;
@@ -46,6 +47,7 @@ export class FocusMonitor {
         this.switches = [];
         this.errors = {};
         this.lastCalendar = 0;
+        this.lastWorkingHours = 0;
         this.lastHistory = 0;
         this.lastAssessment = 0;
         this.historyHash = "";
@@ -258,6 +260,17 @@ export class FocusMonitor {
                 });
             }
         }
+        if (now - this.lastWorkingHours >= 5 * 60000 && !this.sources.has("workingHours")) {
+            this.lastWorkingHours = now;
+            this.runSource("workingHours", lease, () => this.tool("calendar-GetUserDateAndTimeZoneSettings", { userIdentifier: "me" }), result => {
+                this.workingHours = parseWorkingHours(result);
+                this.workingHoursCheckedAt = Date.now();
+                if (this.calendarSource) this.updateCalendar(Date.now());
+            }, () => {
+                this.workingHours = null;
+                if (this.calendarSource) this.updateCalendar(Date.now());
+            });
+        }
         for (const item of included.filter(value => value.attentionKind && !value.question).slice(0, 4)) {
             const key = this.sourceKeys.get(item.id);
             if (this.details.get(item.id)?.key === key) continue;
@@ -466,10 +479,23 @@ export class FocusMonitor {
     }
 
     updateCalendar(now) {
-        this.calendar = calendarAvailability(this.calendarSource, now);
+        if (!this.workingHours || now - this.workingHoursCheckedAt > 6 * 60000) {
+            this.calendar = { known: false, unavailableReason: "working_hours" };
+            return;
+        }
+        try {
+            this.calendar = calendarAvailability(this.calendarSource, now, this.workingHours);
+            delete this.errors.workingTime;
+        } catch (error) {
+            this.calendar = { known: false, unavailableReason: "working_hours" };
+            this.errors.workingTime = error.message;
+            return;
+        }
         this.calendar.checkedAt = this.lastCalendar;
         this.calendar.horizonEnd = this.lastCalendar + 24 * 3600000;
-        if (this.calendar.noBusyEventInWindow) this.calendar.freeUntil = this.calendar.horizonEnd;
+        if (this.calendar.noBusyEventInWindow && !this.calendar.inMeeting && !this.calendar.outsideWorkingHours) {
+            this.calendar.freeUntil = Math.min(this.calendar.freeUntil, this.calendar.horizonEnd);
+        }
     }
 
     async feedback(input) {

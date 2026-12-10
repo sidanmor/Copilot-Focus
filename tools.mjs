@@ -22,6 +22,8 @@ export function createToolBridge(session) {
     function unavailable(name) {
         if (name === "session_store_sql") return new FocusError("history_unavailable",
             "The local conversation history tool is not registered in this runtime. Use Open chat for authoritative messages.");
+        if (name === "calendar-GetUserDateAndTimeZoneSettings") return new FocusError("working_hours_unavailable",
+            "The working-hours settings tool is not registered. No working-time budget is assumed.");
         return new FocusError(name === "calendar-ListCalendarView" ? "calendar_unavailable" : "app_tools_unavailable",
             name === "calendar-ListCalendarView"
                 ? "The calendar tool is not registered in this runtime. Calendar availability is unknown."
@@ -33,7 +35,7 @@ export function createToolBridge(session) {
         const matches = exact ? [exact] : tools.filter(tool =>
             tool.namespacedName === name
             || tool.name.endsWith(`.${name}`) || tool.name.endsWith(`__${name}`) || tool.name.endsWith(`-${name}`)
-            || (name === "calendar-ListCalendarView" && tool.mcpToolName === "ListCalendarView"
+            || (name.startsWith("calendar-") && tool.mcpToolName === name.slice("calendar-".length)
                 && /calendar/i.test(tool.mcpServerName || "")));
         if (matches.length > 1) throw new FocusError("ambiguous_tool", `More than one registered tool matches '${name}'. No call was made.`);
         return matches[0];
