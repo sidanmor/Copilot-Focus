@@ -3,12 +3,13 @@ import { digest } from "./attention.mjs";
 import { FocusError } from "./model.mjs";
 import { SuggestionController } from "./provider/suggestions.mjs";
 import { generateSuggestions } from "./provider/generate.mjs";
+import { focusSession, rankedChoices } from "./navigation.mjs";
 
 function contextKey(state, id) {
-    const item = !state.stale && !state.settingsPending && state.family?.find(value => value.id === id);
+    const item = focusSession(state, id);
     if (!item) throw new FocusError("stale_selection", "Select a session in the current Focus family.");
     return { item, key: digest([item.id, item.status, item.updatedAt, item.attentionKind, item.question,
-        state.choice?.sessionId === id ? state.choice.evidence : null]) };
+        rankedChoices(state).find(value => value.sessionId === id)?.evidence]) };
 }
 
 export class FocusSuggestions {

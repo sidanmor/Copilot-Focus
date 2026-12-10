@@ -45,6 +45,12 @@ async function snapshot() {
     const item = roster.find(value => value.id === choice && isIncluded(settings, value.id)) ||
         roster.find(value => isIncluded(settings, value.id));
     const family = item?.id === "root" || item?.id === "child" ? roster.slice(0, 2) : item ? [item] : [];
+    const makeChoice = value => ({ sessionId: value.id, rootId: value.parentId || value.id, evidence: `fixture-${value.id}`, minutes: 2,
+        effort: "low", confidence: "high", reason: "Synthetic fixture result.", nextAction: `Review ${value.name}.`,
+        readingMinutes: 1, actionMinutes: 1, switchMinutes: 0, fits: noCalendar || hoursMissing ? null : !outsideHours, explicit: !!value.attentionKind });
+    const ranked = item ? [item, ...roster.filter(value => value.id !== item.id && value.status !== "busy" && isIncluded(settings, value.id))].map(makeChoice) : [];
+    const families = Object.fromEntries([...new Set(ranked.map(value => value.rootId))].map(id => [id,
+        (id === "root" ? roster.slice(0, 2) : roster.filter(value => value.id === id)).map(value => ({ ...value, depth: value.parentId ? 1 : 0 }))]));
     return {
         monitorVersion: 5, canEditSettings: !stale, phase: "ready", stale, monitoredCount: roster.length, historyCount: roster.length,
         hostSessionId: "root", updatedAt: Date.now(), sourceUpdatedAt: Date.now(), settings,
@@ -61,9 +67,7 @@ async function snapshot() {
         }),
         statistics: statistics(roster, histories, assessments, {}, { child: Date.now() + 600000 }, settings),
         family: family.map(value => ({ ...value, depth: value.parentId ? 1 : 0 })),
-        choice: item ? { sessionId: item.id, rootId: item.parentId || item.id, evidence: `fixture-${item.id}`, minutes: 2,
-            effort: "low", confidence: "high", reason: "Synthetic fixture result.", nextAction: "Review this plan.",
-            readingMinutes: 1, actionMinutes: 1, switchMinutes: 0, fits: noCalendar || hoursMissing ? null : !outsideHours, explicit: !!item.attentionKind } : null,
+        ranked, families, choice: ranked[0] || null,
     };
 }
 const mime = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
@@ -91,7 +95,7 @@ const server = createServer(async (req, res) => {
         }
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
-            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
+            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "navigation.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
             res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:" });

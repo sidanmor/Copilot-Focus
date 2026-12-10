@@ -1,6 +1,7 @@
 import { createPromptPanel } from "./prompts.js";
 import { createSettingsPanel } from "./settings-ui.js";
 import { renderConversation } from "./conversation.js";
+import { rankedChoices, priorityView } from "./navigation.mjs";
 
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
@@ -21,14 +22,18 @@ let conversationRequest;
 let noticeSource;
 let conversationControlsUnavailable = false;
 let minimumSettingsRevision = 0;
+let latestState;
+let browsedSessionId;
+let navigating = false;
 const drafts = new Map();
 const promptPanel = createPromptPanel({
     request: input => api("prompts", input),
     isLocked: () => sending,
     onSending: value => {
         sending = value;
-        $("message").disabled = value;
-        $("send").disabled = value || conversationControlsUnavailable || !$("message").value.trim();
+        renderNavigation();
+        $("message").disabled = value || navigating;
+        $("send").disabled = value || navigating || conversationControlsUnavailable || !$("message").value.trim();
     },
     onSent: id => {
         notice("Prompt accepted by the selected chat as you.");
@@ -43,7 +48,7 @@ const promptPanel = createPromptPanel({
         $("message").value = prompt;
         drafts.set(id, prompt);
         void saveDraft(id, prompt);
-        $("send").disabled = sending || conversationControlsUnavailable;
+        $("send").disabled = sending || navigating || conversationControlsUnavailable;
         $("message").focus();
     },
 });
@@ -125,6 +130,8 @@ async function selectSession(id) {
     selected = state.family.find(item => item.id === id);
     if (!selected) return;
     selectedId = id;
+    navigating = false;
+    renderNavigation();
     promptPanel.select(id);
     conversationControlsUnavailable = false;
     bindChatLink($("open-chat"), selected);
@@ -153,7 +160,7 @@ async function selectSession(id) {
             if (!drafts.has(id) && !$("message").value) {
                 $("message").value = draft.message;
                 drafts.set(id, draft.message);
-                $("send").disabled = !draft.message.trim();
+                $("send").disabled = sending || navigating || conversationControlsUnavailable || !draft.message.trim();
             }
         }
     } catch (error) { if (id === selectedId) notice(`Draft could not load: ${error.message}`, true, "draft"); }
@@ -192,8 +199,8 @@ async function loadConversation() {
     if (id !== selectedId) return;
     lastConversationFetch = Date.now();
     conversationControlsUnavailable = data.canSend === false;
-    $("message").disabled = sending;
-    $("send").disabled = sending || conversationControlsUnavailable || !$("message").value.trim();
+    $("message").disabled = sending || navigating;
+    $("send").disabled = sending || navigating || conversationControlsUnavailable || !$("message").value.trim();
     $("delivery-note").textContent = conversationControlsUnavailable ? "Read only"
         : id === state.hostSessionId ? "As you" : "Agent message";
     $("delivery-note").title = conversationControlsUnavailable
@@ -255,6 +262,10 @@ function showCalendar(calendar, failure) {
 }
 async function applyState(next, force = false) {
     if (next.settings && next.settings.revision < minimumSettingsRevision) return;
+    latestState = next;
+    next = priorityView(next, browsedSessionId);
+    if (browsedSessionId && next.choice?.sessionId !== browsedSessionId) browsedSessionId = undefined;
+    renderNavigation();
     settingsPanel.render(next);
     showCalendar(next.calendar, next.errors?.calendar);
     const errors = Object.entries(next.errors || {}).filter(([source]) => source !== "calendar").map(([source, message]) => `${source}: ${message}`);
@@ -279,7 +290,7 @@ async function applyState(next, force = false) {
     const recommendationChanged = state?.choice?.sessionId !== next.choice?.sessionId;
     const draftActive = sending || promptPanel.hasDraft() || !!$("message").value.trim() || document.activeElement === $("message");
     if (!force && state?.choice && (familyChanged || recommendationChanged) && draftActive) {
-        pendingState = next;
+        pendingState = latestState;
         $("recommendation-label").textContent = "Previous recommendation";
         promptPanel.setBlocked(!next.family?.some(item => item.id === selectedId));
         $("pending-switch").hidden = false;
@@ -289,6 +300,7 @@ async function applyState(next, force = false) {
     pendingState = null;
     $("pending-switch").hidden = true;
     state = next;
+    renderNavigation();
     promptPanel.setBlocked(false);
     $("empty-state").hidden = !!next.choice;
     $("focus-content").hidden = !next.choice;
@@ -307,7 +319,7 @@ async function applyState(next, force = false) {
     const item = next.family.find(value => value.id === next.choice.sessionId);
     bindChatLink($("open-recommended"), item);
     $("recommended-name").textContent = item?.name || "Session";
-    $("recommendation-label").textContent = next.choice.explicit ? "Needs you" : "Up next";
+    $("recommendation-label").textContent = browsedSessionId ? "In focus" : next.choice.explicit ? "Needs you" : "Up next";
     $("estimate").textContent = estimatedMinutes(next.choice.minutes);
     $("estimate").title = `${next.choice.effort} effort · estimated reading, action and switching time`;
     $("reason").textContent = next.choice.reason;
@@ -319,8 +331,43 @@ async function applyState(next, force = false) {
     $("reviewed").hidden = next.choice.explicit;
     renderFamily();
     if (familyChanged || recommendationChanged || !next.family.some(value => value.id === selectedId)) {
-        void selectSession(next.choice.sessionId).catch(error => notice(error.message, true, "conversation"));
+        void selectSession(next.choice.sessionId).catch(error => {
+            navigating = false;
+            renderNavigation();
+            notice(error.message, true, "conversation");
+        });
     } else if (Date.now() - lastConversationFetch > 10000) void refreshConversation();
+}
+function renderNavigation() {
+    const choices = rankedChoices(latestState);
+    const index = choices.findIndex(item => item.sessionId === (state?.choice?.sessionId || latestState?.choice?.sessionId));
+    const disabled = navigating || sending || !latestState || latestState.stale || latestState.settingsPending;
+    $("priority-position").textContent = `${index < 0 ? 0 : index + 1}/${choices.length}`;
+    $("priority-position").title = index < 0 ? "No current ranked session" : `Priority ${index + 1} of ${choices.length}`;
+    $("priority-prev").disabled = disabled || index <= 0;
+    $("priority-next").disabled = disabled || index >= choices.length - 1;
+}
+async function movePriority(direction) {
+    if (navigating || sending || !latestState || latestState.stale || latestState.settingsPending) return;
+    const choices = rankedChoices(latestState);
+    const index = choices.findIndex(item => item.sessionId === state?.choice?.sessionId);
+    const choice = choices[index + direction];
+    if (!choice) return;
+    navigating = true;
+    browsedSessionId = choice.sessionId === latestState.choice?.sessionId ? undefined : choice.sessionId;
+    $("message").disabled = true;
+    $("send").disabled = true;
+    renderNavigation();
+    try {
+        await applyState(latestState, true);
+        if (state.choice?.sessionId !== choice.sessionId) throw new Error("This priority session is no longer available. Refresh Focus.");
+    } catch (error) {
+        navigating = false;
+        $("message").disabled = sending;
+        $("send").disabled = sending || conversationControlsUnavailable || !$("message").value.trim();
+        renderNavigation();
+        notice(error.message, true);
+    }
 }
 async function refresh() {
     if (refreshing) return;
@@ -336,6 +383,8 @@ async function refresh() {
     finally { refreshing = false; $("refresh").disabled = false; }
 }
 $("refresh").onclick = refresh;
+$("priority-prev").onclick = () => { void movePriority(-1); };
+$("priority-next").onclick = () => { void movePriority(1); };
 for (const tab of ["chat", "links"]) $(`tab-${tab}`).onclick = () => {
     $("conversation").hidden = tab !== "chat";
     $("links").hidden = tab !== "links";
@@ -361,7 +410,7 @@ $("switch-now").onclick = async () => {
 };
 $("message").oninput = () => {
     drafts.set(selectedId, $("message").value);
-    $("send").disabled = sending || conversationControlsUnavailable || !$("message").value.trim();
+    $("send").disabled = sending || navigating || conversationControlsUnavailable || !$("message").value.trim();
     clearTimeout(draftTimer);
     const id = selectedId, message = $("message").value;
     draftTimer = setTimeout(() => { void saveDraft(id, message); }, 500);
@@ -371,7 +420,7 @@ $("message").onkeydown = event => {
 };
 $("composer").onsubmit = async event => {
     event.preventDefault();
-    if (sending || !selectedId || !$("message").value.trim()) return;
+    if (sending || navigating || !selectedId || !$("message").value.trim()) return;
     if (conversationControlsUnavailable) {
         notice("Messaging is unavailable here. Open chat to send; your draft is kept.");
         return;
@@ -380,6 +429,7 @@ $("composer").onsubmit = async event => {
     let accepted = false;
     clearTimeout(draftTimer);
     sending = true;
+    renderNavigation();
     promptPanel.sync();
     $("send").disabled = true;
     $("message").disabled = true;
@@ -393,7 +443,7 @@ $("composer").onsubmit = async event => {
         notice(accepted ? `Message accepted, but the conversation could not refresh: ${error.message}`
             : `Delivery not confirmed: ${error.message} Check the native chat before retrying. Draft kept.`, true);
     }
-    finally { sending = false; $("message").disabled = false; $("send").disabled = conversationControlsUnavailable || !$("message").value.trim(); promptPanel.sync(); }
+    finally { sending = false; $("message").disabled = false; $("send").disabled = conversationControlsUnavailable || !$("message").value.trim(); promptPanel.sync(); renderNavigation(); }
 };
 async function tick() {
     await refresh();

@@ -34,6 +34,15 @@ Neither installation nor opening Focus sends messages or approves requests.
 
 ## Statistics and selection settings
 
+A small **← 1/N →** navigator sits to the left of working time. Arrows browse
+actionable sessions in Focus's priority order; 1 is the current recommendation,
+including its quick-request and context-switch rules. Excluded, snoozed, busy
+non-waiting and unassessed idle sessions are not added as invented work. The
+buttons stop at the ends. Browsing keeps the selected session anchored as ranks
+refresh, preserves composer and prompt-edit drafts, and updates its related
+sessions, history and suggestions. Returning to 1 follows the top recommendation
+again. Browsing never sends, marks reviewed, snoozes, or changes another view.
+
 A compact top toolbar shows Working, Waiting, Review, Postponed and Idle counts,
 plus Unknown when needed. **Counts: All sessions / Focus sessions** changes only
 the statistics scope, not which sessions participate in recommendations.

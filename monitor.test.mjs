@@ -83,6 +83,24 @@ test("monitor assesses evidence, persists exact reviewed acknowledgments and exp
     assert.equal(calls.filter(([name]) => name === "calendar-ListCalendarView").length, 2);
     await monitor.stop();
 });
+test("ranked candidates publish their families and exact-evidence feedback works for a browsed secondary session", async () => {
+    const { monitor, setItems, setRows } = fixture();
+    setItems([{ id: "one", name: "One", status: "idle", parentId: null },
+        { id: "two", name: "Two", status: "idle", parentId: null },
+        { id: "child", name: "Child", status: "busy", parentId: "two" }]);
+    setRows(["one", "two"].map(sessionId => ({ sessionId, turn: 1, user: "Show my result.", assistant: "Here is the result.",
+        timestamp: new Date().toISOString() })));
+    await monitor.acquire();
+    await monitor.refresh();
+    await settled(monitor);
+    const state = await monitor.readState();
+    assert.deepEqual(state.ranked.map(item => item.sessionId), ["one", "two"]);
+    assert.deepEqual(state.families.two.map(item => item.id), ["two", "child"]);
+    const secondary = state.ranked[1];
+    await monitor.feedback({ sessionId: secondary.sessionId, evidence: secondary.evidence, action: "reviewed" });
+    assert.deepEqual((await monitor.readState()).ranked.map(item => item.sessionId), ["one"]);
+    await assert.rejects(monitor.feedback({ sessionId: secondary.sessionId, evidence: secondary.evidence, action: "reviewed" }), /changed/);
+});
 test("new waiting evidence is visible immediately and delayed AI cannot revive stale work", async () => {
     let finish;
     const { monitor, setItems, setRows } = fixture(() => new Promise(resolve => { finish = resolve; }));

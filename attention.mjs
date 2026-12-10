@@ -172,5 +172,6 @@ export function chooseAttention({ sessions, histories, assessments = [], calenda
         .sort((a, b) => a.minutes - b.minutes || b.score - a.score)[0];
     if (prior && quick && quick.sessionId !== prior.sessionId && prior.minutes >= 3 && quick.minutes + .75 < prior.minutes) choice = quick;
     else if (prior && choice && choice.sessionId !== prior.sessionId && choice.score - prior.score < 12 && prior.fits !== false) choice = prior;
-    return { choice, candidateCount: candidates.length, availableMinutes: available, recentSwitches: switches.filter(time => time > now - 30 * 60000).length };
+    const ranked = choice ? [choice, ...candidates.filter(item => item !== choice)] : [];
+    return { choice, ranked, candidateCount: candidates.length, availableMinutes: available, recentSwitches: switches.filter(time => time > now - 30 * 60000).length };
 }

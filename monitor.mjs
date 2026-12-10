@@ -486,6 +486,7 @@ export class FocusMonitor {
         const pending = this.analysisCandidates().length;
         const missingReplies = this.sessions.filter(item => isIncluded(this.settings, item.id) && !item.attentionKind && item.status !== "busy"
             && !histories.some(history => history.sessionId === item.id && history.assistant?.trim())).length;
+        const ranked = result.ranked || (this.choice ? [this.choice] : []);
         const next = {
             monitorVersion: assessmentVersion,
             phase: this.runtimeUnavailable ? "waiting_for_app" : this.analyzing || pending || this.sources.has("history") ? "analyzing" : "ready",
@@ -510,6 +511,8 @@ export class FocusMonitor {
                 pendingCount: pending, lastBatchSize: this.lastBatchSize || 0, lastDurationMs: this.lastAssessmentDuration || null,
                 assessedCount: this.assessments.length, needsAttentionCount: this.assessments.filter(item => item.needsAttention).length },
             candidateCount: result.candidateCount, choice: this.choice,
+            ranked,
+            families: Object.fromEntries([...new Set(ranked.map(item => item.rootId))].map(id => [id, familyOf(id, this.sessions)])),
             family: this.choice ? familyOf(this.choice.sessionId, this.sessions) : [],
             calendar: { ...this.calendar, availableMinutes: result.availableMinutes },
             recentContextSwitches: result.recentSwitches,
@@ -542,12 +545,14 @@ export class FocusMonitor {
 
     async feedback(input) {
         const state = await this.readState();
-        if (!state.choice || input?.sessionId !== state.choice.sessionId || input.evidence !== state.choice.evidence) {
+        const choice = (state.ranked || (state.choice ? [state.choice] : []))
+            .find(item => item.sessionId === input?.sessionId && item.evidence === input?.evidence);
+        if (state.stale || state.settingsPending || !choice) {
             throw new FocusError("stale_selection", "The recommendation changed. Review the current item before marking it.");
         }
 
         if (!["reviewed", "snooze"].includes(input.action)) throw new FocusError("invalid_feedback", "Unknown focus action.");
-        if (input.action === "reviewed" && state.choice.explicit) throw new FocusError("still_waiting", "This is a live waiting request. Resolve it in the native chat; reading it does not approve it.");
+        if (input.action === "reviewed" && choice.explicit) throw new FocusError("still_waiting", "This is a live waiting request. Resolve it in the native chat; reading it does not approve it.");
         await mkdir(this.directory, { recursive: true });
         await atomicJson(join(this.directory, `feedback-${digest(input.sessionId)}.json`), input.action === "reviewed"
             ? { reviewed: input.evidence } : { snoozedUntil: Date.now() + 10 * 60000 });

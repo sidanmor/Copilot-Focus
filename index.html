@@ -47,6 +47,11 @@
             </div>
         </section>
         <section class="availability" aria-label="Calendar availability">
+            <nav class="priority-navigation" aria-label="Sessions in priority order">
+                <button id="priority-prev" class="icon-button" type="button" aria-label="Previous priority session" title="Previous priority session" aria-controls="focus-content" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+                <span id="priority-position" aria-live="polite" aria-atomic="true">0/0</span>
+                <button id="priority-next" class="icon-button" type="button" aria-label="Next priority session" title="Next priority session" aria-controls="focus-content" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+            </nav>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>
             <strong id="calendar-label" aria-describedby="calendar-detail">Checking calendar…</strong>
             <span id="calendar-detail" class="visually-hidden">Availability is checked automatically.</span>

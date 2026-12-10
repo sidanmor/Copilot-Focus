@@ -6,6 +6,7 @@ import { FocusError, normalizeSessions, collectMessages, extractLinks, validateM
 import { historyQuery, parseRows } from "./attention.mjs";
 import { createToolBridge } from "./tools.mjs";
 import { readPersistedHistories } from "./history.mjs";
+import { focusSession } from "./navigation.mjs";
 
 export function createHub(session, tool = createToolBridge(session).execute, readHistory = readPersistedHistories, readFocusState) {
     const preferencePath = join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "extensions", "focus-arcade", "artifacts", "preferences.json");
@@ -134,7 +135,7 @@ export function createHub(session, tool = createToolBridge(session).execute, rea
             catch (error) {
                 if (error.code !== "app_tools_unavailable" || !readFocusState) throw error;
                 const state = await readFocusState();
-                item = !state?.stale && !state?.settingsPending && state?.family?.find(value => value.id === id);
+                item = focusSession(state, id);
                 if (!item) throw new FocusError("stale_selection", "The current Focus family changed or is unavailable. Refresh Focus or use Open chat.");
                 canSend = false;
             }

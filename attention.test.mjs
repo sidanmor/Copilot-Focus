@@ -85,3 +85,15 @@ test("reading estimates scale bounded excerpts instead of treating truncated tex
     const selected = choose({ sessions: [item], histories: [excerpt], assessments: [assessment("long")] }).choice;
     assert.equal(selected.readingMinutes, 3);
 });
+test("the navigation queue follows Focus priority, excludes ineligible sessions, and starts with its actual recommendation", () => {
+    const items = ["low", "high", "middle", "busy", "excluded", "snoozed"].map(id => session(id, { status: id === "busy" ? "busy" : "idle" }));
+    const result = choose({ sessions: items, histories: items.map(item => history(item.id)),
+        assessments: items.map(item => assessment(item.id, { priority: item.id === "high" ? 5 : item.id === "middle" ? 3 : 1 })),
+        eligibleIds: new Set(items.filter(item => item.id !== "excluded").map(item => item.id)), snoozed: { snoozed: now + 60000 } });
+    assert.deepEqual(result.ranked.map(item => item.sessionId), ["high", "middle", "low"]);
+    assert.equal(result.ranked[0], result.choice);
+    const held = choose({ sessions: [session("a"), session("b")], histories: [history("a"), history("b")],
+        assessments: [assessment("a"), assessment("b")], current: { sessionId: "b", rootId: "b" } });
+    assert.equal(held.ranked[0], held.choice);
+    assert.equal(held.ranked.length, 2);
+});
