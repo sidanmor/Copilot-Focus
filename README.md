@@ -47,10 +47,17 @@ service.
 
 ## Watch: two short walkthroughs
 
-| Focus: choose and review a session | Next prompts: follow up beside a chat |
-| --- | --- |
-| [![Focus walkthrough preview](docs/images/focus-walkthrough.png)](docs/videos/focus-walkthrough.mp4) | [![Next prompt suggestions walkthrough preview](docs/images/next-prompts-walkthrough.png)](docs/videos/next-prompts-walkthrough.mp4) |
-| [Watch / download MP4 (36 sec)](docs/videos/focus-walkthrough.mp4) | [Watch / download MP4 (37 sec)](docs/videos/next-prompts-walkthrough.mp4) |
+### Focus: choose and review a session
+
+https://github.com/user-attachments/assets/ae141619-5ec6-4d68-a19d-b5c829f9540b
+
+[Download MP4 (36 sec)](docs/videos/focus-walkthrough.mp4)
+
+### Next prompts: follow up beside a chat
+
+https://github.com/user-attachments/assets/b15abaec-7697-4f42-809c-59f99d386d49
+
+[Download MP4 (37 sec)](docs/videos/next-prompts-walkthrough.mp4)
 
 Captioned, silent recordings of the **real current canvas renderers**, using
 synthetic sessions, model results and safe mocked handlers. The chat shell and
