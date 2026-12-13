@@ -61,6 +61,11 @@ async function settled(monitor) {
     await monitor.publishQueue;
     await monitor.historyCacheWrite;
 }
+const deferred = () => {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+};
 test("monitor assesses evidence, persists exact reviewed acknowledgments and exposes calendar failures", async () => {
     const { monitor, failCalendar, calls } = fixture();
     await monitor.acquire();
@@ -215,13 +220,19 @@ test("the monitor publishes one current recommendation with its complete nested 
 });
 test("losing desktop access releases leadership and fences a late AI result from the next owner", async () => {
     let capable = true;
-    let finish;
-    const previous = fixture(() => new Promise(resolve => { finish = resolve; }), async () => capable).monitor;
-    const next = fixture().monitor;
+    const started = deferred(), result = deferred();
+    const previous = fixture(() => { started.resolve(); return result.promise; }, async () => capable).monitor;
+    const { monitor: next, setRows } = fixture();
+    const lateResult = { assessments: [{ sessionId: "one", needsAttention: true, priority: 5, actionMinutes: 1,
+        effort: "high", confidence: "high", reason: "Late result from the former leader.", nextAction: "Do not publish." }] };
+    let oldAnalysis;
     try {
         await previous.acquire();
         await previous.refresh();
-        const oldAnalysis = previous.analysis;
+        await started.promise;
+        oldAnalysis = previous.analysis;
+        // A handover observes the same exchange, not a new fixture timestamp requiring another assessment.
+        setRows(previous.histories);
         const oldLease = previous.lease;
         capable = false;
         await previous.loop();
@@ -231,8 +242,7 @@ test("losing desktop access releases leadership and fences a late AI result from
         await next.refresh();
         await settled(next);
         const before = await next.readState();
-        finish({ assessments: [{ sessionId: "one", needsAttention: true, priority: 5, actionMinutes: 1,
-            effort: "high", confidence: "high", reason: "Late result from the former leader.", nextAction: "Do not publish." }] });
+        result.resolve(lateResult);
         await oldAnalysis;
         await previous.publish(oldLease);
         assert.deepEqual(await next.readState(), before);
@@ -241,7 +251,13 @@ test("losing desktop access releases leadership and fences a late AI result from
         assert.equal(follower.stale, false);
         assert.equal(follower.phase, "ready");
         assert.equal(follower.errors.monitor, undefined);
-    } finally { await previous.stop(); await next.stop(); }
+    } finally {
+        const pending = [oldAnalysis, previous.analysis, next.analysis, ...previous.sources.values(), ...next.sources.values()];
+        await previous.stop();
+        await next.stop();
+        result.resolve(lateResult);
+        await Promise.all(pending);
+    }
 });
 test("tools disappearing during a read pause freshness, release leadership and recover", async () => {
     const { monitor } = fixture();
@@ -370,27 +386,37 @@ test("a fresh roster validates warm evidence and restores a ranked session withi
     assert.equal(state.choice, null, "The warm cache is never shown before validating current live status.");
 });
 test("a changed session cannot discard another session's valid result from the same in-flight batch", async () => {
-    let finish;
-    const { monitor, setItems, setRows } = fixture(() => new Promise(resolve => { finish = resolve; }));
+    const started = deferred(), result = deferred();
+    const { monitor, setItems, setRows } = fixture(() => { started.resolve(); return result.promise; });
     setItems(["one", "two"].map(id => ({ id, name: id, status: "idle", parentId: null })));
     const rows = ["one", "two"].map(sessionId => ({ sessionId, turn: 1, user: "Show the requested result.", assistant: "The result is ready.", timestamp: new Date().toISOString() }));
     setRows(rows);
-    await monitor.acquire();
-    await monitor.refresh();
-    await Promise.all([...monitor.sources.values()]);
-    const first = monitor.analysis;
-    setRows(rows.map(row => row.sessionId === "one" ? { ...row, turn: 2, assistant: "" } : row));
-    monitor.lastHistory = 0;
-    await monitor.refresh();
-    await Promise.all([...monitor.sources.values()]);
-    finish({ assessments: ["one", "two"].map(sessionId => ({
+    const batchResult = { assessments: ["one", "two"].map(sessionId => ({
         sessionId, needsAttention: true, priority: 3, actionMinutes: 1,
         effort: "low", confidence: "high", reason: "Requested review is ready.", nextAction: "Review the result.",
-    })) });
-    await first;
-    const state = await monitor.readState();
-    assert.equal(state.choice.sessionId, "two");
-    assert.deepEqual(monitor.assessments.map(item => item.sessionId), ["two"]);
+    })) };
+    let first;
+    try {
+        await monitor.acquire();
+        await monitor.refresh();
+        await started.promise;
+        first = monitor.analysis;
+        await Promise.all([...monitor.sources.values()]);
+        setRows(rows.map(row => row.sessionId === "one" ? { ...row, turn: 2, assistant: "" } : row));
+        monitor.lastHistory = 0;
+        await monitor.refresh();
+        await Promise.all([...monitor.sources.values()]);
+        result.resolve(batchResult);
+        await first;
+        const state = await monitor.readState();
+        assert.equal(state.choice.sessionId, "two");
+        assert.deepEqual(monitor.assessments.map(item => item.sessionId), ["two"]);
+    } finally {
+        const pending = [first, monitor.analysis, ...monitor.sources.values()];
+        await monitor.stop();
+        result.resolve(batchResult);
+        await Promise.all(pending);
+    }
 });
 test("missing replies and genuine no-action results remain distinct without invented tasks", async () => {
     let calls = 0;
