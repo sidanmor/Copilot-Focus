@@ -1,10 +1,11 @@
 import { suggestionTopics, defaultSuggestionSettings } from "./preferences-schema.js";
 
 export function createSuggestionSettingsPanel({ container, toggle, requestSettings, listModels, regenerate, onSaved, resetOverride }) {
-    const details = document.createElement("details");
-    details.className = "suggestion-settings";
-    details.innerHTML = `<summary>Suggestion settings</summary>
-        <form>
+    container.classList.add("suggestion-settings");
+    container.setAttribute("popover", "auto");
+    container.setAttribute("role", "dialog");
+    container.setAttribute("aria-label", "Suggestion settings");
+    container.innerHTML = `<form>
             <p>Shared by Focus and Next prompt suggestions. These settings affect only background suggestions, not chat or Focus ranking.</p>
             <fieldset><legend>Prefer suggestions about</legend></fieldset>
             <p>Soft preferences, not quotas. Select none for balanced suggestions.</p>
@@ -22,28 +23,44 @@ export function createSuggestionSettingsPanel({ container, toggle, requestSettin
             <p>Save affects future generation. Regeneration consumes Copilot usage and never sends a prompt.</p>
             <p class="save-status" role="status"></p>
         </form>`;
-    container.append(details);
-    if (toggle) {
-        details.classList.add("external-trigger");
-        details.querySelector("summary").hidden = true;
-        toggle.setAttribute("aria-controls", container.id);
-        toggle.setAttribute("aria-expanded", "false");
-        toggle.onclick = () => {
-            details.open = !details.open;
-            toggle.setAttribute("aria-expanded", String(details.open));
-        };
+    toggle.setAttribute("popovertarget", container.id);
+    toggle.setAttribute("aria-controls", container.id);
+    toggle.setAttribute("aria-expanded", "false");
+    function position() {
+        const anchor = toggle.getBoundingClientRect();
+        const width = Math.min(420, innerWidth - 28);
+        const top = Math.max(14, Math.min(anchor.bottom + 6, innerHeight - 14));
+        const bottom = Math.max(14, Math.min(innerHeight - anchor.top + 6, innerHeight - 14));
+        const below = innerHeight - top - 14, above = innerHeight - bottom - 14;
+        const down = below >= Math.min(320, innerHeight / 2) || below >= above;
+        container.style.left = `${Math.max(14, Math.min(anchor.right - width, innerWidth - width - 14))}px`;
+        container.style.top = down ? `${top}px` : "auto";
+        container.style.bottom = down ? "auto" : `${bottom}px`;
+        container.style.setProperty("--suggestion-available-height", `${down ? below : above}px`);
     }
-    const form = details.querySelector("form");
+    container.onbeforetoggle = event => {
+        const open = event.newState === "open";
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) {
+            position();
+            window.addEventListener("resize", position);
+            window.addEventListener("scroll", position, true);
+        } else {
+            window.removeEventListener("resize", position);
+            window.removeEventListener("scroll", position, true);
+        }
+    };
+    const form = container.querySelector("form");
     const field = name => form.elements.namedItem(name);
-    const status = details.querySelector(".save-status");
-    const modelStatus = details.querySelector(".model-status");
+    const status = container.querySelector(".save-status");
+    const modelStatus = container.querySelector(".model-status");
     let latest, editRevision, dirty = false, busy = false, conflict = false, refreshing = false, models = [], state;
     for (const [id, title] of suggestionTopics) {
         const label = document.createElement("label");
         const input = document.createElement("input");
         input.type = "checkbox"; input.name = "topic"; input.value = id;
         label.append(input, document.createTextNode(title));
-        details.querySelector("fieldset").append(label);
+        container.querySelector("fieldset").append(label);
     }
     const topics = () => [...form.querySelectorAll('[name="topic"]')];
     function controls() {
@@ -73,7 +90,7 @@ export function createSuggestionSettingsPanel({ container, toggle, requestSettin
             field("model").value = latest.model;
             editRevision = latest.revision;
         }
-        details.querySelector(".effective").textContent = state ?
+        container.querySelector(".effective").textContent = state ?
             `This session: automatic generation ${state.enabled ? "on" : "off"} (${state.enabledOverride == null ? "saved default" : "session override"}).` : "";
         controls();
     }
@@ -131,13 +148,15 @@ export function createSuggestionSettingsPanel({ container, toggle, requestSettin
             status.textContent = error.message;
         } finally { busy = false; render(); }
     };
-    details.ontoggle = () => {
-        toggle?.setAttribute("aria-expanded", String(details.open));
-        if (details.open) { void refresh(); void refreshModels(); }
+    container.ontoggle = event => {
+        if (event.newState === "open") { void refresh(); void refreshModels(); }
+        else if (document.activeElement === document.body || container.contains(document.activeElement)) {
+            toggle.focus({ preventScroll: true });
+        }
     };
     controls();
     return {
-        sync(value) { state = value; render(); if (details.open) void refresh(); },
-        hasDraft: () => details.open && dirty,
+        sync(value) { state = value; render(); if (container.matches(":popover-open")) void refresh(); },
+        hasDraft: () => container.matches(":popover-open") && dirty,
     };
 }

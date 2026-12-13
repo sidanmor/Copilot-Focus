@@ -47,6 +47,7 @@ service.
 
 **Suggestion settings**, beside **Auto (this session)** in either canvas, are shared
 across both views and reloads, separately from Focus's session-ranking Settings.
+The floating settings window keeps drafts when dismissed with Escape or a click outside.
 Choose soft topic preferences (none means balanced), optional guidance, and Auto
 or an available account/runtime model for background suggestions only.
 **Generate automatically** and **Open panel automatically** are independent saved

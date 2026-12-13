@@ -29,12 +29,13 @@ try {
     const evidence = [];
     for (const width of [900, 320]) {
         for (const view of ["Focus", "Next prompts"]) {
-            const page = await browser.newPage({ viewport: { width, height: 1000 } });
+            const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: width === 320 ? "dark" : "light" });
             const errors = [];
             page.on("pageerror", error => errors.push(error.message));
             const focus = view === "Focus";
             await page.goto(focus ? fixture.url : nativeUrl);
-            await page.locator(focus ? "#prompt-cards .prompt-card" : "#suggestions .card").first().waitFor();
+            const firstCard = page.locator(focus ? "#prompt-cards .prompt-card" : "#suggestions .card").first();
+            await firstCard.waitFor();
             const triggerId = focus ? "prompt-settings-toggle" : "suggestion-settings-toggle";
             const trigger = page.locator(`#${triggerId}`);
             const container = page.locator(focus ? "#prompt-settings" : "#suggestion-settings");
@@ -48,6 +49,7 @@ try {
             assert.equal(await trigger.getAttribute("aria-controls"), await container.getAttribute("id"));
             assert.equal(await trigger.getAttribute("aria-expanded"), "false");
             assert.equal(await form.isVisible(), false);
+            const cardBefore = await firstCard.boundingBox();
             const originalCards = (await state()).suggestions.root.suggestions;
             await trigger.focus();
             await trigger.press("Enter");
@@ -55,27 +57,62 @@ try {
             await page.waitForFunction(id => document.getElementById(id).getAttribute("aria-expanded") === "true", triggerId);
             await page.waitForFunction(id => !document.getElementById(id).querySelector('button[name="save"]').disabled,
                 await container.getAttribute("id"));
-            assert.equal(await container.locator("summary").isVisible(), false, "only the external trigger is exposed");
-            const formBox = await form.boundingBox(), containerBox = await container.boundingBox();
-            assert.ok(formBox.y >= triggerBox.y + triggerBox.height, `${view}: expanded form stays below controls`);
-            assert.ok(Math.abs(formBox.width - containerBox.width) <= 2, `${view}: form uses the full content width`);
-            assert.ok(formBox.x >= 0 && formBox.x + formBox.width <= width, `${view}: form is not clipped`);
+            const popoverBox = await container.boundingBox(), cardAfter = await firstCard.boundingBox();
+            assert.deepEqual(cardAfter, cardBefore, `${view}: opening the floating window does not shift cards`);
+            assert.ok(Math.abs(popoverBox.y - triggerBox.y - triggerBox.height - 6) <= 1 ||
+                Math.abs(popoverBox.y + popoverBox.height - triggerBox.y + 6) <= 1, `${view}: window anchors beside the trigger`);
+            assert.ok(popoverBox.x >= 14 && popoverBox.x + popoverBox.width <= width - 14, `${view}: window fits the viewport`);
+            assert.ok(popoverBox.y >= 14 && popoverBox.y + popoverBox.height <= 986, `${view}: window fits vertically`);
+            assert.ok(popoverBox.width <= 420, `${view}: window stays compact on desktop`);
+            const appearance = await container.evaluate(element => {
+                const style = getComputedStyle(element);
+                return { background: style.backgroundColor, radius: style.borderRadius, shadow: style.boxShadow,
+                    padding: style.padding, overflow: style.overflowY, topLayer: element.matches(":popover-open") };
+            });
+            assert.notEqual(appearance.background, "rgba(0, 0, 0, 0)", `${view}: opaque themed window`);
+            assert.equal(appearance.radius, "8px");
+            assert.equal(appearance.padding, "14px");
+            assert.notEqual(appearance.shadow, "none");
+            assert.equal(appearance.overflow, "auto");
+            assert.equal(appearance.topLayer, true, "native top layer avoids ancestor clipping");
             const guidance = `${view} at ${width}px: keep this settings draft.`;
             await form.getByLabel("Additional guidance").fill(guidance);
-            await trigger.press("Space");
+            await page.keyboard.press("Escape");
             await form.waitFor({ state: "hidden" });
             assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+            assert.equal(await trigger.evaluate(element => element === document.activeElement), true, "Escape returns focus to trigger");
             await trigger.click();
             await form.waitFor({ state: "visible" });
             assert.equal(await form.getByLabel("Additional guidance").inputValue(), guidance, "toggling preserves drafts");
+            await form.getByLabel("Additional guidance").focus();
+            await page.mouse.click(2, 2);
+            await form.waitFor({ state: "hidden" });
+            assert.equal(await trigger.getAttribute("aria-expanded"), "false", "outside click dismisses the window");
+            await page.waitForFunction(id => document.activeElement === document.getElementById(id), triggerId);
+            assert.equal(await trigger.evaluate(element => element === document.activeElement), true, "outside dismissal returns focus from the form");
+            await trigger.focus();
+            await trigger.press("Space");
+            await form.waitFor({ state: "visible" });
+            assert.equal(await form.getByLabel("Additional guidance").inputValue(), guidance, "outside dismissal preserves drafts");
+            await trigger.click();
+            await form.waitFor({ state: "hidden" });
+            await trigger.click();
+            await form.waitFor({ state: "visible" });
             await form.getByRole("button", { name: "Save", exact: true }).click();
             await form.locator(".save-status").filter({ hasText: "Saved." }).waitFor();
             const saved = await state();
             assert.equal(saved.suggestionSettings.guidance, guidance, "the existing save path still persists");
             assert.deepEqual(saved.suggestions.root.suggestions, originalCards, "opening and saving do not regenerate");
             assert.deepEqual(saved.actions, [], "settings never send");
+            await page.setViewportSize({ width: 320, height: 480 });
+            await page.waitForFunction(() => {
+                const panel = document.querySelector(":popover-open");
+                const box = panel.getBoundingClientRect();
+                return box.x >= 14 && box.right <= innerWidth - 14 && box.y >= 14 && box.bottom <= innerHeight - 14;
+            });
+            assert.ok(await container.evaluate(element => element.scrollHeight > element.clientHeight), "short viewports scroll inside the window");
             assert.deepEqual(errors, []);
-            evidence.push(`${view} ${width}px: same-row trigger, full-width form, keyboard toggle, draft retained, saved without sending`);
+            evidence.push(`${view} ${width}px: Focus-style top-layer window, no layout shift, viewport fit, Escape/outside dismissal, draft retained, saved without sending`);
             await page.close();
         }
     }
