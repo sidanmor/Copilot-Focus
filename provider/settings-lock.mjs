@@ -17,8 +17,11 @@ export async function acquireSettingsLock(port) {
                 banner += chunk.toString();
                 if (banner.length > 100) socket.destroy(new Error("Settings lock belongs to another service."));
             });
-            socket.once("error", error => error.code === "ECONNREFUSED" ? resolve() : reject(error));
-            socket.once("end", () => banner === "focus-settings-v1\n" ? resolve() : reject(new Error("Settings lock belongs to another service.")));
+            // A releasing owner can disappear before sending its banner. Retry the bind, not ownership.
+            socket.once("error", error => error.code === "ECONNREFUSED" ||
+                (error.code === "ECONNRESET" && !banner) ? resolve() : reject(error));
+            socket.once("end", () => !banner || banner === "focus-settings-v1\n" ? resolve() :
+                reject(new Error("Settings lock belongs to another service.")));
         });
         await new Promise(resolve => setTimeout(resolve, 10));
     }
