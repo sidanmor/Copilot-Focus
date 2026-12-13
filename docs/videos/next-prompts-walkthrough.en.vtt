@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.946 --> 00:00:04.336
+After an answer, review follow-up ideas beside your chat.
+
+00:00:06.296 --> 00:00:09.517
+Copy saves the original prompt without sending anything.
+
+00:00:11.184 --> 00:00:16.136
+Edit the suggestion first. Only Send submits it; Cancel keeps the original.
+
+00:00:17.896 --> 00:00:22.980
+More ideas adds alternatives without replacing existing cards, up to six.
+
+00:00:25.884 --> 00:00:29.442
+Regenerate replaces the cards without rerunning the main agent.
+
+00:00:31.546 --> 00:00:35.849
+You choose what to send. New ideas use additional Copilot usage.

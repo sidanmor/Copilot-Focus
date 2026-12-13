@@ -1,0 +1,22 @@
+{
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "+4%",
+  "videos": {
+    "focus": [
+      { "start": 0.9, "text": "Open Focus to see which session needs you next." },
+      { "start": 6.3, "text": "Browse priority order. Return to one for the top recommendation." },
+      { "start": 12.9, "text": "Select a related session without losing the family context." },
+      { "start": 18.6, "text": "Copy an integrated suggestion without sending a prompt." },
+      { "start": 23.5, "text": "Read the conversation. Open chat handles native replies and approvals." },
+      { "start": 29.3, "text": "Mark reviewed is not an approval. Snooze defers this result ten minutes." }
+    ],
+    "next-prompts": [
+      { "start": 0.85, "text": "After an answer, review follow-up ideas beside your chat." },
+      { "start": 6.2, "text": "Copy saves the original prompt without sending anything." },
+      { "start": 11.1, "text": "Edit the suggestion first. Only Send submits it; Cancel keeps the original." },
+      { "start": 17.8, "text": "More ideas adds alternatives without replacing existing cards, up to six." },
+      { "start": 25.8, "text": "Regenerate replaces the cards without rerunning the main agent." },
+      { "start": 31.45, "text": "You choose what to send. New ideas use additional Copilot usage." }
+    ]
+  }
+}

@@ -49,17 +49,18 @@ service.
 
 ### Focus: choose and review a session
 
-https://github.com/user-attachments/assets/ae141619-5ec6-4d68-a19d-b5c829f9540b
+https://github.com/user-attachments/assets/7f386155-2a59-48fd-8fa5-84369bec3c33
 
 [Download MP4 (36 sec)](docs/videos/focus-walkthrough.mp4)
 
 ### Next prompts: follow up beside a chat
 
-https://github.com/user-attachments/assets/b15abaec-7697-4f42-809c-59f99d386d49
+https://github.com/user-attachments/assets/77eff767-0559-4b95-b6c8-8a6dfe0e596f
 
 [Download MP4 (37 sec)](docs/videos/next-prompts-walkthrough.mp4)
 
-Captioned, silent recordings of the **real current canvas renderers**, using
+Captioned recordings narrated with **en-US-AndrewMultilingualNeural**, using
+the **real current canvas renderers** with
 synthetic sessions, model results and safe mocked handlers. The chat shell and
 right-side layout are illustrative, not live Desktop capture. No real prompts
 were sent. [Recording details](docs/walkthroughs.md).
