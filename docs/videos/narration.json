@@ -5,7 +5,7 @@
     "focus": [
       { "start": 0.9, "text": "Focus helps you choose which agent session needs your attention next." },
       { "start": 6.65, "text": "With a connected calendar, it considers time before your next meeting or workday's end." },
-      { "start": 13.45, "text": "It estimates time to read the agent's answer and respond, rather than measuring your reading speed." },
+      { "start": 13.45, "text": "Focus estimates how much time you'll need to read the agent's answer and respond." },
       { "start": 20.85, "text": "Priority, waiting requests, and context switching also help it recommend a best-fit session." },
       { "start": 28.85, "text": "In Focus Settings, choose included sessions and add soft ranking guidance to tailor recommendations." }
     ],

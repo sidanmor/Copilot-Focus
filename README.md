@@ -63,7 +63,7 @@ instructions; do not enter secrets. Preferences are stored locally under
 
 ### Focus: choose and review a session
 
-https://github.com/user-attachments/assets/0379ca0e-3366-4299-85fa-e94bd7671127
+https://github.com/user-attachments/assets/0fb2d8a9-0e3d-4a48-b21c-23cd1a4645ca
 
 [Download MP4 (39 sec)](docs/videos/focus-walkthrough.mp4)
 
