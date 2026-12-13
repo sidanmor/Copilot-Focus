@@ -1,6 +1,6 @@
 import { suggestionTopics, defaultSuggestionSettings } from "./preferences-schema.js";
 
-export function createSuggestionSettingsPanel({ container, requestSettings, listModels, regenerate, onSaved, resetOverride }) {
+export function createSuggestionSettingsPanel({ container, toggle, requestSettings, listModels, regenerate, onSaved, resetOverride }) {
     const details = document.createElement("details");
     details.className = "suggestion-settings";
     details.innerHTML = `<summary>Suggestion settings</summary>
@@ -23,6 +23,16 @@ export function createSuggestionSettingsPanel({ container, requestSettings, list
             <p class="save-status" role="status"></p>
         </form>`;
     container.append(details);
+    if (toggle) {
+        details.classList.add("external-trigger");
+        details.querySelector("summary").hidden = true;
+        toggle.setAttribute("aria-controls", container.id);
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.onclick = () => {
+            details.open = !details.open;
+            toggle.setAttribute("aria-expanded", String(details.open));
+        };
+    }
     const form = details.querySelector("form");
     const field = name => form.elements.namedItem(name);
     const status = details.querySelector(".save-status");
@@ -122,6 +132,7 @@ export function createSuggestionSettingsPanel({ container, requestSettings, list
         } finally { busy = false; render(); }
     };
     details.ontoggle = () => {
+        toggle?.setAttribute("aria-expanded", String(details.open));
         if (details.open) { void refresh(); void refreshModels(); }
     };
     controls();

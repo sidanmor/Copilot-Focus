@@ -45,7 +45,7 @@ placement, including left/right. AI ranking and suggestion generation may consum
 additional Copilot usage; bounded conversation context is sent to Copilot's model
 service.
 
-**Suggestion settings**, inside either canvas's next-prompts area, are shared
+**Suggestion settings**, beside **Auto (this session)** in either canvas, are shared
 across both views and reloads, separately from Focus's session-ranking Settings.
 Choose soft topic preferences (none means balanced), optional guidance, and Auto
 or an available account/runtime model for background suggestions only.

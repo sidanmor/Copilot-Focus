@@ -82,8 +82,9 @@
                 </div>
                 <div id="pending-switch" class="pending-switch" role="status" hidden><span>A new item needs you. Your draft is safe.</span><button id="switch-now" class="button">Switch now</button></div>
                 <section id="prompt-panel" class="prompt-panel" aria-label="Next prompt suggestions for selected session" tabindex="-1" hidden>
-                    <div class="prompt-heading"><h3>Next prompts</h3><div class="prompt-options">
+                    <div class="prompt-heading"><h3>Next prompts</h3><div class="prompt-options suggestion-controls">
                         <label class="muted" title="Automatically prepare suggestions for the selected session. Never sends a message automatically."><input id="prompt-auto" type="checkbox" checked disabled>Auto (this session)</label>
+                        <button id="prompt-settings-toggle" class="button subtle-button suggestion-settings-toggle" type="button">Suggestion settings</button>
                     </div></div>
                     <p id="prompt-hint" class="prompt-hint muted">Preparing follow-ups for this session.</p>
                     <div id="prompt-settings"></div>

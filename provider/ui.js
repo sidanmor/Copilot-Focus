@@ -14,6 +14,7 @@ let connected = false;
 let connectionError = false;
 const settingsPanel = createSuggestionSettingsPanel({
     container: document.querySelector("#suggestion-settings"),
+    toggle: document.querySelector("#suggestion-settings-toggle"),
     requestSettings: body => request("/api/settings", body),
     listModels: async () => (await request("/api/models")).models,
     onSaved: refresh,

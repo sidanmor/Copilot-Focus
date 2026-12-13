@@ -10,6 +10,7 @@ export function createPromptPanel({ request, requestSettings, listModels, isLock
     let submitting = false;
     const settingsPanel = createSuggestionSettingsPanel({
         container: $("prompt-settings"),
+        toggle: $("prompt-settings-toggle"),
         requestSettings, listModels,
         onSaved: refresh,
         regenerate: () => act("regenerate"),
