@@ -1,13 +1,6 @@
 @import url("./provider/settings.css");
 
 :root {
-    color-scheme: light dark;
-    --bg: var(--background-color-default, #0d1117);
-    --fg: var(--text-color-default, #e6edf3);
-    --muted: var(--text-color-muted, #9198a1);
-    --border: var(--border-color-default, #30363d);
-    --accent: var(--true-color-blue, #4493f8);
-    --status-bar-color: var(--background-color-default, #0d1117);
     color: var(--fg);
     background: var(--bg);
     font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
@@ -19,7 +12,7 @@ body { margin: 0; min-width: 280px; }
 button, textarea { font: inherit; }
 button { cursor: pointer; color: var(--fg); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-button:focus-visible, a:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--color-focus-outline, var(--accent)); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--border); }
 .brand, .top-actions { display: flex; align-items: center; gap: 10px; }
@@ -53,7 +46,7 @@ main { max-width: 1080px; margin: auto; padding: 18px 20px 24px; }
 .priority-navigation .icon-button { width: 28px; height: 28px; }
 .priority-navigation svg { width: 15px; height: 15px; }
 #priority-position { min-width: 32px; text-align: center; color: var(--fg); font-size: 12px; font-variant-numeric: tabular-nums; }
-#source-errors { border: 1px solid var(--border); border-left: 3px solid var(--true-color-red, #f85149); border-radius: 6px; padding: 12px; font-size: 12px; margin-bottom: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#source-errors { border: 1px solid var(--border); border-left: 3px solid var(--error); border-radius: 6px; padding: 12px; font-size: 12px; margin-bottom: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #focus-content { display: flex; flex-direction: column; gap: 12px; }
 .recommendation { padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
 .section-label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12px; font-weight: var(--font-weight-semibold, 600); }
@@ -86,7 +79,7 @@ h2 { font-size: 18px; line-height: 1.35; letter-spacing: -.3px; margin: 8px 0; f
 .family-select[data-status="idle"] .family-state { display: none; }
 .status-dot { height: 7px; width: 7px; border: 1px solid var(--muted); border-radius: 50%; flex-shrink: 0; }
 .status-dot.attention { background: var(--accent); border-color: var(--accent); }
-.status-dot.busy { background: var(--true-color-blue, #4493f8); border-color: var(--true-color-blue, #4493f8); }
+.status-dot.busy { background: var(--accent); border-color: var(--accent); }
 .family-open { width: 29px; height: 29px; font-size: 14px; color: var(--muted); text-decoration: none; flex-shrink: 0; }
 .recommended-marker { font-size: 10px; color: var(--accent); }
 .chat-section { min-width: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
@@ -135,10 +128,10 @@ textarea::placeholder { color: var(--muted); }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
 .composer-footer .muted { font-size: 10px; }
 .notice { padding: 0 18px 12px; min-height: 12px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.notice.error { color: var(--true-color-red, #f85149); }
+.notice.error { color: var(--error); }
 .notice:empty { display: none; }
 .prompt-panel { padding: 14px 14px 2px; scroll-margin-top: 12px; }
-.prompt-panel:focus-visible { outline: 2px solid var(--color-focus-outline, var(--accent)); outline-offset: -2px; }
+.prompt-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .prompt-heading, .prompt-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .prompt-heading { flex-wrap: wrap; gap: 6px 12px; }
 .prompt-heading h3 { margin: 0; }

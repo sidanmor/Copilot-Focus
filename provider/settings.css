@@ -1,15 +1,35 @@
-.suggestion-settings { box-sizing: border-box; position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 28px)); max-height: min(78dvh, var(--suggestion-available-height, 78dvh)); overflow-y: auto; padding: 14px; border: 1px solid var(--border, var(--border-color-default, #d0d7de)); border-radius: 8px; background: var(--bg, var(--background-color-default, #ffffff)); color: var(--fg, var(--text-color-default, #1f2328)); box-shadow: 0 8px 24px #0004; font-size: 12px; }
+/* Host tokens remain defaults owned by Copilot; only our aliases have fallbacks. */
+:root { color-scheme: light dark; --status-bar-color: var(--bg); }
+:root[data-color-mode="light"], body[data-color-mode="light"] { color-scheme: light; }
+:root[data-color-mode="dark"], body[data-color-mode="dark"] { color-scheme: dark; }
+:root, body {
+    --bg: var(--background-color-default, light-dark(#ffffff, #0d1117));
+    --fg: var(--text-color-default, light-dark(#1f2328, #e6edf3));
+    --muted: var(--text-color-muted, light-dark(#636c76, #9198a1));
+    --border: var(--border-color-default, light-dark(#d0d7de, #30363d));
+    --accent: var(--true-color-blue, light-dark(#0969da, #4493f8));
+    --accent-muted: var(--true-color-blue-muted, color-mix(in srgb, var(--accent) 8%, var(--bg)));
+    --error: var(--true-color-red, light-dark(#cf222e, #f85149));
+    --focus: var(--color-focus-outline, var(--accent));
+}
+body { background: var(--bg); color: var(--fg); }
+input { accent-color: var(--accent); }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.suggestion-settings { box-sizing: border-box; position: fixed; inset: auto; margin: 0; width: min(420px, calc(100vw - 28px)); max-height: min(78dvh, var(--suggestion-available-height, 78dvh)); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); box-shadow: 0 8px 24px #0004; font-size: 12px; }
 .suggestion-controls { display: flex; align-items: center; gap: 8px; }
-.suggestion-settings-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap; color: var(--muted, var(--text-color-muted, #636c76)); background: none; border: 0; padding: 3px 0; font: inherit; font-size: 12px; cursor: pointer; }
+.suggestion-settings-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap; color: var(--muted); background: none; border: 0; padding: 3px 0; font: inherit; font-size: 12px; cursor: pointer; }
 .suggestion-settings-toggle::before { content: ""; border: 4px solid transparent; border-right: 0; border-left: 5px solid currentColor; }
 .suggestion-settings-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
 .suggestion-settings form { display: grid; gap: 8px; padding: 8px 0; }
 .suggestion-settings p { margin: 0; opacity: .8; }
 .suggestion-settings label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.suggestion-settings fieldset { display: grid; gap: 6px; border: 1px solid var(--border-color-default, #8885); border-radius: 6px; }
+.suggestion-settings fieldset { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: 6px; }
 .suggestion-settings textarea { flex-basis: 100%; width: 100%; box-sizing: border-box; }
-.suggestion-settings select, .suggestion-settings button { font: inherit; color: inherit; background: var(--background-color-default, transparent); border: 1px solid var(--border-color-default, #8885); border-radius: 6px; padding: 6px; }
+.suggestion-settings select, .suggestion-settings button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
 .suggestion-settings button { cursor: pointer; }
+.suggestion-settings button:hover:not(:disabled) { background: var(--accent-muted); }
+.suggestion-settings textarea { color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+.suggestion-settings textarea::placeholder { color: var(--muted); }
 .suggestion-settings button:disabled { opacity: .5; cursor: not-allowed; }
 .suggestion-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .suggestion-settings .save-status, .suggestion-settings .model-status { overflow-wrap: anywhere; }

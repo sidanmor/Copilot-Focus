@@ -45,6 +45,10 @@ placement, including left/right. AI ranking and suggestion generation may consum
 additional Copilot usage; bounded conversation context is sent to Copilot's model
 service.
 
+Both canvases automatically follow the app's selected appearance, including
+changes while open and their floating settings windows. There is no separate
+canvas theme preference.
+
 **Suggestion settings**, beside **Auto (this session)** in either canvas, are shared
 across both views and reloads, separately from Focus's session-ranking Settings.
 The floating settings window keeps drafts when dismissed with Escape or a click outside.

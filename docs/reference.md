@@ -11,6 +11,24 @@ work from the integrated cards in Focus, or open a session and use its own
 standalone cards. Canvas IDs remain `focus-arcade` and
 `next-prompt-suggestions` for existing panels.
 
+## Appearance
+
+Both canvases and their open settings popovers follow Copilot Desktop's selected
+appearance automatically, without reloading or clearing drafts. The host mirrors
+`data-color-mode` and semantic CSS tokens into the isolated canvas document,
+as documented in the installed **create-canvas** authoring guide's **App theme
+tokens** contract. Shared CSS consumes those values without redefining host tokens;
+native controls use the resolved host light/dark mode. Supported theme variants
+retain the host's colors. Missing tokens use matching light/dark fallbacks;
+outside Desktop, browser/OS appearance provides the fallback. No canvas-specific
+appearance preference is saved.
+
+`node test-support/appearance.mjs` exercises the real renderers against a synthetic
+mirror of that documented DOM contract, including already-open popovers and
+opposite OS/app modes. Like the layout check, it uses an existing Playwright
+installation (`PLAYWRIGHT_MODULE` and optionally `PLAYWRIGHT_CHROMIUM_EXECUTABLE`).
+It does not change or verify the user's actual Desktop appearance setting.
+
 ## Install
 
 Requires Copilot Desktop with canvas extensions, a signed-in Copilot CLI available
