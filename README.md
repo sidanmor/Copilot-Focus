@@ -63,9 +63,9 @@ instructions; do not enter secrets. Preferences are stored locally under
 
 ### Focus: choose and review a session
 
-https://github.com/user-attachments/assets/7f386155-2a59-48fd-8fa5-84369bec3c33
+https://github.com/user-attachments/assets/0379ca0e-3366-4299-85fa-e94bd7671127
 
-[Download MP4 (36 sec)](docs/videos/focus-walkthrough.mp4)
+[Download MP4 (39 sec)](docs/videos/focus-walkthrough.mp4)
 
 ### Next prompts: follow up beside a chat
 

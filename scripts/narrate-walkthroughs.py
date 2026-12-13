@@ -49,27 +49,35 @@ def timestamp(seconds):
     return f"{hours:02}:{minutes:02}:{seconds:02}.{milliseconds:03}"
 
 
-async def build(name, cues, work):
-    source = ROOT / "docs" / "videos" / f"{name}-walkthrough.mp4"
+async def build(name, cues, work, source=None):
+    source = source or ROOT / "docs" / "videos" / f"{name}-walkthrough.mp4"
     total = duration(source)
     track = bytearray(round(total * SAMPLE_RATE) * 2)
     subtitles, report = [], []
     for index, cue in enumerate(cues):
         audio = work / f"{name}-{index + 1}.mp3"
-        boundaries = []
-        communication = edge_tts.Communicate(
-            cue["text"], VOICE, rate=RATE, boundary="WordBoundary",
-        )
-        with audio.open("wb") as stream:
-            async for chunk in communication.stream():
-                if chunk["type"] == "audio":
-                    stream.write(chunk["data"])
-                elif chunk["type"] == "WordBoundary":
-                    boundaries.append((
-                        chunk["offset"] / 10_000_000,
-                        (chunk["offset"] + chunk["duration"]) / 10_000_000,
-                        chunk["text"],
-                    ))
+        for attempt in range(3):
+            boundaries = []
+            communication = edge_tts.Communicate(
+                cue["text"], VOICE, rate=RATE, boundary="WordBoundary",
+            )
+            try:
+                with audio.open("wb") as stream:
+                    async for chunk in communication.stream():
+                        if chunk["type"] == "audio":
+                            stream.write(chunk["data"])
+                        elif chunk["type"] == "WordBoundary":
+                            boundaries.append((
+                                chunk["offset"] / 10_000_000,
+                                (chunk["offset"] + chunk["duration"]) / 10_000_000,
+                                chunk["text"],
+                            ))
+                break
+            except edge_tts.exceptions.ConnectionClosedBeforeAudio:
+                if attempt == 2:
+                    raise
+                print(f"{name} cue {index + 1}: speech service closed before audio; retrying exact voice.", flush=True)
+                await asyncio.sleep(2 * (attempt + 1))
         pcm = run("-v", "error", "-i", str(audio),
                   "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "-").stdout
         seconds = len(pcm) / (SAMPLE_RATE * 2)
@@ -131,6 +139,10 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work-dir", type=Path, required=True,
                         help="External directory for audio, outputs and timing evidence.")
+    parser.add_argument("--video", choices=["focus", "next-prompts"],
+                        help="Rebuild only one walkthrough.")
+    parser.add_argument("--source-video", type=Path,
+                        help="Replacement visual recording; requires --video.")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     if work == ROOT or ROOT in work.parents:
@@ -142,8 +154,11 @@ async def main():
     manifest = json.loads((ROOT / "docs" / "videos" / "narration.json").read_text(encoding="utf-8"))
     if manifest["voice"] != VOICE or manifest["rate"] != RATE:
         raise ValueError("The manifest must match the exact required voice and rate.")
+    if args.source_video and not args.video:
+        raise ValueError("--source-video requires --video.")
     for name, cues in manifest["videos"].items():
-        await build(name, cues, work)
+        if not args.video or name == args.video:
+            await build(name, cues, work, args.source_video)
 
 
 if __name__ == "__main__":

@@ -3,12 +3,11 @@
   "rate": "+4%",
   "videos": {
     "focus": [
-      { "start": 0.9, "text": "Open Focus to see which session needs you next." },
-      { "start": 6.3, "text": "Browse priority order. Return to one for the top recommendation." },
-      { "start": 12.9, "text": "Select a related session without losing the family context." },
-      { "start": 18.6, "text": "Copy an integrated suggestion without sending a prompt." },
-      { "start": 23.5, "text": "Read the conversation. Open chat handles native replies and approvals." },
-      { "start": 29.3, "text": "Mark reviewed is not an approval. Snooze defers this result ten minutes." }
+      { "start": 0.9, "text": "Focus helps you choose which agent session needs your attention next." },
+      { "start": 6.65, "text": "With a connected calendar, it considers time before your next meeting or workday's end." },
+      { "start": 13.45, "text": "It estimates time to read the agent's answer and respond, rather than measuring your reading speed." },
+      { "start": 20.85, "text": "Priority, waiting requests, and context switching also help it recommend a best-fit session." },
+      { "start": 28.85, "text": "In Focus Settings, choose included sessions and add soft ranking guidance to tailor recommendations." }
     ],
     "next-prompts": [
       { "start": 0.85, "text": "After an answer, review follow-up ideas beside your chat." },
