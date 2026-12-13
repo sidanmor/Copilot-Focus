@@ -1,14 +1,16 @@
 /* Host tokens remain defaults owned by Copilot; only our aliases have fallbacks. */
 :root { color-scheme: light dark; --status-bar-color: var(--bg); }
-:root[data-color-mode="light"], body[data-color-mode="light"] { color-scheme: light; }
-:root[data-color-mode="dark"], body[data-color-mode="dark"] { color-scheme: dark; }
+:root[data-color-mode="light"], body[data-color-mode="light"],
+:root[data-theme-source="external"][data-theme-tone="light"], body[data-theme-source="external"][data-theme-tone="light"] { color-scheme: light; }
+:root[data-color-mode="dark"], body[data-color-mode="dark"],
+:root[data-theme-source="external"][data-theme-tone="dark"], body[data-theme-source="external"][data-theme-tone="dark"] { color-scheme: dark; }
 :root, body {
     --bg: var(--background-color-default, light-dark(#ffffff, #0d1117));
     --fg: var(--text-color-default, light-dark(#1f2328, #e6edf3));
     --muted: var(--text-color-muted, light-dark(#636c76, #9198a1));
     --border: var(--border-color-default, light-dark(#d0d7de, #30363d));
-    --accent: var(--true-color-blue, light-dark(#0969da, #4493f8));
-    --accent-muted: var(--true-color-blue-muted, color-mix(in srgb, var(--accent) 8%, var(--bg)));
+    --accent: var(--fg);
+    --accent-muted: color-mix(in srgb, var(--accent) 8%, var(--bg));
     --error: var(--true-color-red, light-dark(#cf222e, #f85149));
     --focus: var(--color-focus-outline, var(--accent));
 }

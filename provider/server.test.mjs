@@ -116,6 +116,8 @@ test("serves protected canvas with CSP and allows session-local enable/disable",
     const page = await fetch(url);
     assert.equal(page.status, 200);
     assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
+    assert.match(page.headers.get("content-security-policy"), /style-src 'self' 'unsafe-inline'/);
+    assert.doesNotMatch(page.headers.get("content-security-policy"), /script-src[^;]*'unsafe-inline'/);
     assert.match(await page.text(), /Next prompts/);
     assert.equal((await fetch(`${url.origin}/api/enabled`, post({ enabled: false }))).status, 200);
     assert.equal(controller.snapshot().enabled, false);

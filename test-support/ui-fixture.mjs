@@ -8,6 +8,7 @@ import { FocusSettings, isIncluded, selectionTree, descendantIds, statistics } f
 import { evidenceFor } from "../attention.mjs";
 import { SuggestionSettings } from "../provider/preferences.mjs";
 import { startSuggestionServer } from "../provider/server.mjs";
+import { canvasContentSecurityPolicy } from "../provider/canvas-security.mjs";
 
 const directory = await mkdtemp(join(tmpdir(), "focus-browser-fixture-"));
 const store = new FocusSettings(directory);
@@ -112,7 +113,7 @@ const server = createServer(async (req, res) => {
                 "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
-            res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:" });
+            res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": canvasContentSecurityPolicy });
             return res.end(body);
         }
         let body = ""; for await (const chunk of req) body += chunk;

@@ -14,11 +14,11 @@ const tokens = {
     bg: "--background-color-default", fg: "--text-color-default", muted: "--text-color-muted",
     border: "--border-color-default", accent: "--true-color-blue", error: "--true-color-red",
 };
-function hostDefaults(mode, partial = false) {
-    return `:where(:root, body) { ${Object.entries(themes[mode])
+function hostDefaults(mode, partial = false, theme = themes[mode]) {
+    return `:where(:root, body) { ${Object.entries(theme)
         .filter(([key]) => !partial || key === "bg" || key === "fg")
         .map(([key, value]) => `${tokens[key]}: ${value};`).join(" ")}
-        ${partial ? "" : `--color-focus-outline: ${themes[mode].accent}; --true-color-blue-muted: ${mode === "dark" ? "#35233e" : "#f1e7f8"};`}
+        ${partial ? "" : `--color-focus-outline: ${theme.accent}; --true-color-blue: #0969da; --true-color-blue-muted: #ddf4ff;`}
     }`;
 }
 const rgb = hex => `rgb(${hex.slice(1).match(/../g).map(value => parseInt(value, 16)).join(", ")})`;
@@ -62,12 +62,8 @@ try {
                     const body = (await response.text())
                         .replace("<html lang=\"en\">", `<html lang="en" data-color-mode="${initialMode}" data-theme-source="user">`)
                         .replace("<body>", `<body data-color-mode="${initialMode}" data-theme-source="user">`)
-                        .replace("<head>", `<head><style id="fixture-host-theme" nonce="fixture-host">${hostDefaults(initialMode)}</style>`);
-                    // Permit only this synthetic host stylesheet; keep production CSP intact.
-                    const headers = response.headers();
-                    headers["content-security-policy"] = headers["content-security-policy"]
-                        .replace("style-src 'self'", "style-src 'self' 'nonce-fixture-host'");
-                    await route.fulfill({ response, headers, body });
+                        .replace("<head>", `<head><style id="fixture-host-theme">${hostDefaults(initialMode)}</style><script>window.inlineThemeScriptRan = true;</script>`);
+                    await route.fulfill({ response, body });
                 });
                 await page.goto(focus ? fixture.url : nativeUrl);
                 const card = page.locator(focus ? ".prompt-card" : ".card").first();
@@ -80,6 +76,9 @@ try {
                 const initial = await styles("body");
                 assert.equal(initial.bg, rgb(themes[initialMode].bg), "host wins over opposite OS on mount");
                 assert.equal(initial.scheme, initialMode, "native controls follow host on mount");
+                assert.equal(await page.evaluate(() => window.inlineThemeScriptRan), undefined, "inline scripts remain blocked");
+                assert.equal(await page.evaluate(() => !!document.getElementById("fixture-host-theme").sheet), true,
+                    "host inline stylesheet is admitted by unchanged production CSP");
                 await card.getByRole("button", { name: /Edit/ }).click();
                 const edit = card.locator("textarea");
                 await edit.fill("Retain my edited prompt.");
@@ -136,19 +135,21 @@ try {
                             `${selector}: normal-text contrast against opaque canvas`);
                     }
                     assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).fg,
-                        rgb(focus ? theme.bg : theme.accent), "main button foreground");
+                        rgb(focus ? theme.bg : theme.fg), "main button foreground follows theme instead of named blue");
                     assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).border,
-                        rgb(focus ? theme.fg : theme.accent), "main button border");
+                        rgb(theme.fg), "main button border");
                     assert.equal((await styles(focus ? ".prompt-card" : ".card")).border, rgb(theme.border), "suggestion card border");
                     assert.equal((await styles(focus ? ".prompt-editor textarea" : ".editor textarea")).fg,
                         rgb(theme.fg), "edited prompt foreground");
-                    assert.equal((await styles(".suggestion-settings input")).accent, rgb(theme.accent), "native checkbox");
+                    assert.equal((await styles(".suggestion-settings input")).accent, rgb(theme.fg), "native checkbox");
                     const disabled = panel.locator('[name="useDefault"]');
                     assert.equal(await disabled.isDisabled(), true);
                     assert.equal((await styles(".suggestion-settings [name='useDefault']")).opacity, "0.5");
                     await panel.locator('[name="save"]').hover();
-                    assert.equal((await styles(".suggestion-settings [name='save']")).bg,
-                        rgb(mode === "dark" ? "#35233e" : "#f1e7f8"), "hover uses host semantic token");
+                    assert.notEqual((await styles(".suggestion-settings [name='save']")).bg,
+                        rgb("#ddf4ff"), "hover does not force the named blue palette");
+                    assert.notEqual((await styles(".suggestion-settings [name='save']")).bg,
+                        rgb(theme.bg), "hover remains visible");
                     await panel.locator('[name="save"]').focus();
                     assert.equal((await styles(".suggestion-settings [name='save']")).outline, rgb(theme.accent), "focus outline");
                     await guidance.focus();
@@ -170,6 +171,34 @@ try {
                     }), "popover fits viewport");
                     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no horizontal overflow");
                 }
+                // Fox values captured from the real Desktop canvas after admitting its theme stylesheet.
+                const externalThemes = [
+                    { ...themes.dark, bg: "#262626", fg: "#ffcb83", muted: "#be925b", border: "#79654b", accent: "#ba6c02" },
+                    { ...themes.dark, bg: "#18141c", fg: "#f3edf6", muted: "#bbb0c2", border: "#706377", accent: "#d0a6f2" },
+                ];
+                await page.emulateMedia({ colorScheme: "light" });
+                for (const theme of externalThemes) {
+                    await page.evaluate(css => {
+                        for (const element of [document.documentElement, document.body]) {
+                            element.removeAttribute("data-color-mode");
+                            element.dataset.themeSource = "external";
+                            element.dataset.themeTone = "dark";
+                        }
+                        document.getElementById("fixture-host-theme").textContent = css;
+                    }, hostDefaults("dark", false, theme));
+                    assert.equal((await styles("body")).bg, rgb(theme.bg), "same-tone external theme background updates");
+                    assert.equal((await styles("body")).fg, rgb(theme.fg), "same-tone external theme foreground updates");
+                    assert.equal((await styles("body")).scheme, "dark", "external tone overrides opposite OS");
+                    assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).fg,
+                        rgb(focus ? theme.bg : theme.fg), "external action color does not follow named blue");
+                    assert.equal((await styles(".suggestion-settings textarea")).bg, rgb(theme.bg));
+                    assert.equal(await guidance.inputValue(), "Retain my shared settings draft.");
+                    assert.equal(await edit.inputValue(), "Retain my edited prompt.");
+                    assert.equal(await page.evaluate(() => window.appearanceDocument), documentIdentity);
+                }
+                await page.evaluate(() => {
+                    for (const element of [document.documentElement, document.body]) element.removeAttribute("data-theme-tone");
+                });
                 await deliver("dark", true);
                 assert.equal((await styles("body")).bg, rgb(themes.dark.bg), "partial theme keeps supplied background");
                 assert.equal((await styles(".suggestion-settings textarea")).border, rgb("#30363d"), "missing token uses matching dark fallback");
@@ -185,6 +214,7 @@ try {
                     for (const element of [document.documentElement, document.body]) {
                         element.removeAttribute("data-color-mode");
                         element.removeAttribute("data-theme-source");
+                        element.removeAttribute("data-theme-tone");
                     }
                 });
                 for (const mode of ["dark", "light"]) {

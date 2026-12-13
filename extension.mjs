@@ -12,6 +12,7 @@ import { FocusSuggestions } from "./focus-prompts.mjs";
 import { focusSession } from "./navigation.mjs";
 import { SuggestionSettings } from "./provider/preferences.mjs";
 import { listSuggestionModels } from "./provider/generate.mjs";
+import { canvasContentSecurityPolicy } from "./provider/canvas-security.mjs";
 
 const servers = new Map();
 let hub;
@@ -36,7 +37,7 @@ async function startServer() {
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'");
+        res.setHeader("Content-Security-Policy", canvasContentSecurityPolicy);
         const json = (status, data) => {
             res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
             res.end(JSON.stringify(data));

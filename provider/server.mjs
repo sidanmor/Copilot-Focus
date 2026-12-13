@@ -5,6 +5,7 @@ import { SuggestionError } from "./suggestions.mjs";
 import { publishProvider } from "./registry.mjs";
 import { SuggestionSettings } from "./preferences.mjs";
 import { listSuggestionModels } from "./generate.mjs";
+import { canvasContentSecurityPolicy } from "./canvas-security.mjs";
 
 export async function startSuggestionServer({ controller, advertise = false, registryDirectory,
     settings = new SuggestionSettings(), listModels = listSuggestionModels }) {
@@ -24,8 +25,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'");
+        res.setHeader("Content-Security-Policy", canvasContentSecurityPolicy);
         const json = (status, data) => {
             res.writeHead(status, { "Content-Type": "application/json" });
             res.end(JSON.stringify(data));
