@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Next prompt suggestions</title>
     <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="settings.css">
     <script type="module" src="ui.js"></script>
 </head>
 <body>
@@ -12,13 +13,14 @@
         <header>
             <h1>Next prompts</h1>
             <label class="setting" title="Suggest after each completed answer">
-                <input id="enabled" type="checkbox" checked aria-label="Auto: suggest after each answer"> Auto
+                <input id="enabled" type="checkbox" checked aria-label="Auto for this session: suggest after each answer"> Auto (this session)
             </label>
         </header>
         <div class="toolbar">
             <button id="more-ideas" type="button" class="primary" disabled aria-describedby="generation-note">More ideas</button>
             <button id="regenerate" type="button" class="secondary" disabled aria-describedby="generation-note">Regenerate</button>
         </div>
+        <div id="suggestion-settings"></div>
         <p id="status" role="status" aria-live="polite">Connecting to this conversation...</p>
         <div id="suggestions"></div>
         <p id="error" role="alert" hidden></p>

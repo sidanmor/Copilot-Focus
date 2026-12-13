@@ -89,6 +89,28 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
         assert.equal((await fetch(url)).status, 200);
         assert.equal((await fetch(new URL(asset, url))).status, 200);
     }
+    for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css"]) {
+        assert.equal((await fetch(new URL(`provider/${name}`, focusPanel.url))).status, 200);
+        assert.equal((await fetch(new URL(name, promptPanel.url))).status, 200);
+    }
+    const focusUrl = new URL(focusPanel.url), promptUrl = new URL(promptPanel.url);
+    const focusSettingsRequest = async input => {
+        const response = await fetch(new URL("/api", focusUrl), {
+            method: "POST", headers: { "Content-Type": "application/json", Origin: focusUrl.origin,
+                "x-focus-token": focusUrl.hash.slice(1) },
+            body: JSON.stringify({ action: "suggestion_settings", input }),
+        });
+        assert.equal(response.status, 200);
+        return response.json();
+    };
+    const initialSettings = await focusSettingsRequest({});
+    const savedSettings = await focusSettingsRequest({ ...initialSettings, topics: [], guidance: "Small steps.",
+        generateAutomatically: false, openAutomatically: false });
+    const providerSettings = await (await fetch(new URL("/api/settings", promptUrl), {
+        headers: { "x-suggestions-token": promptUrl.searchParams.get("token") },
+    })).json();
+    for (const [key, value] of Object.entries(savedSettings)) assert.deepEqual(providerSettings[key], value);
+    assert.equal(savedSettings.revision, initialSettings.revision + 1);
     assert.ok(await readProvider(session.sessionId));
     await prompts.onClose({ instanceId: "package-prompts" });
     assert.ok(await readProvider(session.sessionId), "the native provider survives closing its panel");
@@ -118,6 +140,7 @@ test("isolated installer preview and repeated upgrades preserve runtime data", {
         ["extensions", "focus-arcade", "artifacts", "monitor.lock"],
         ["extensions", "next-prompt-suggestions", "artifacts", "draft.json"],
         ["extension-data", "next-prompt-suggestions", "providers", "existing.json"],
+        ["extension-data", "next-prompt-suggestions", "settings.json"],
         ["session-state", "existing", "files", "focus-arcade-drafts.json"],
     ].map(parts => join(home, ...parts));
     for (const path of preserved) {
@@ -140,6 +163,11 @@ test("isolated installer preview and repeated upgrades preserve runtime data", {
             assert.equal((await readdir(target)).some(name => name.endsWith(".test.mjs")), false);
         }
         for (const path of preserved) assert.equal(await readFile(path, "utf8"), "preserved runtime state");
+        for (const file of await readdir(join(source, "provider"))) {
+            if (!/\.(mjs|js|html|css)$/.test(file)) continue;
+            assert.equal(await readFile(join(home, "extensions", "focus-arcade", "provider", file), "utf8"),
+                await readFile(join(source, "provider", file), "utf8"));
+        }
         assert.equal(await readFile(join(home, "extensions", "focus-arcade", "provider", "LICENSE"), "utf8"),
             await readFile(join(source, "provider", "LICENSE"), "utf8"));
     }

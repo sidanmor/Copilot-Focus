@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { defaultSuggestionSettings } from "./preferences-schema.js";
 
 export class SuggestionError extends Error {
     constructor(message, status = 409) {
@@ -129,7 +130,7 @@ export function parseSuggestions(value, { allowDuplicates = false } = {}) {
 }
 
 export class SuggestionController {
-    constructor({ sessionId, readContext, readActivity, generate, send, notify, onReady = async () => {} }) {
+    constructor({ sessionId, readContext, readActivity, generate, send, notify, readSettings, onReady = async () => {} }) {
         this.sessionId = sessionId;
         this.readContext = readContext;
         this.readActivity = readActivity;
@@ -137,6 +138,9 @@ export class SuggestionController {
         this.send = send;
         this.notify = notify;
         this.onReady = onReady;
+        this.readSettings = readSettings;
+        this.preferences = defaultSuggestionSettings();
+        this.enabledOverride = null;
         this.enabled = true;
         this.busy = true;
         this.naturalStop = false;
@@ -152,6 +156,8 @@ export class SuggestionController {
     snapshot() {
         return {
             sessionId: this.sessionId, revision: this.revision, enabled: this.enabled,
+            enabledOverride: this.enabledOverride, generateDefault: this.preferences.generateAutomatically,
+            settingsRevision: this.preferences.revision,
             status: this.status, message: this.message,
             canRegenerate: this.canRegenerate,
             canAddMore: this.canAddMore,
@@ -160,7 +166,7 @@ export class SuggestionController {
     }
 
     get canRegenerate() {
-        return this.completed && !this.busy && this.status !== "generating";
+        return this.completed && !this.busy && !this.generationPending && this.status !== "generating";
     }
 
     get canAddMore() {
@@ -174,9 +180,44 @@ export class SuggestionController {
         this.revision++;
     }
 
-    invalidate() {
+    async syncSettings() {
+        if (!this.readSettings) return;
+        let preferences;
+        try { preferences = await this.readSettings(); }
+        catch (error) {
+            this.epoch++;
+            this.abort?.abort();
+            this.generationPending = undefined;
+            this.update("error", `Suggestion settings unavailable: ${error.message}`, this.generationCards?.cards ?? this.suggestions);
+            throw error;
+        }
+        if (preferences.revision < this.preferences.revision) return;
+        const changed = JSON.stringify(preferences) !== JSON.stringify(this.preferences);
+        this.preferences = preferences;
+        const enabled = this.enabledOverride ?? preferences.generateAutomatically;
+        if (!changed) return;
+        this.enabled = enabled;
+        if (!this.settingsInitialized && this.epoch === 0 && !this.completed && this.status === "waiting") {
+            this.settingsInitialized = true;
+            if (!enabled) this.update("disabled", "Automatic suggestions are off (saved default).");
+            return;
+        }
+        this.settingsInitialized = true;
+        // Saving never generates or discards cards; late work cannot publish under old preferences.
         this.epoch++;
         this.abort?.abort();
+        this.generationPending = undefined;
+        const cards = this.generationCards?.cards ?? this.suggestions;
+        this.update(cards.length ? "ready" : this.completed ? "empty" : enabled ? "waiting" : "disabled",
+            "Suggestion settings changed. Regenerate or wait for the next completed answer.", cards);
+    }
+
+    invalidate() {
+        this.activityVersion = (this.activityVersion || 0) + 1;
+        this.epoch++;
+        this.abort?.abort();
+        this.generationPending = undefined;
+        this.generationCards = undefined;
         this.busy = true;
         this.naturalStop = false;
         this.idle = undefined;
@@ -187,10 +228,15 @@ export class SuggestionController {
     }
 
     setEnabled(enabled) {
-        if (this.enabled === enabled) return;
+        if (enabled !== null && typeof enabled !== "boolean") throw new SuggestionError("Auto must be on, off, or the saved default.", 400);
+        this.enabledOverride = enabled;
+        enabled = enabled ?? this.preferences.generateAutomatically;
+        if (this.enabled === enabled) { this.revision++; return; }
         this.enabled = enabled;
         this.epoch++;
         this.abort?.abort();
+        this.generationPending = undefined;
+        this.generationCards = undefined;
         this.update(enabled ? "waiting" : "disabled", enabled ?
             "Suggestions will appear after the next completed answer." : "Automatic suggestions are off.");
         if (enabled && this.completed && !this.busy) {
@@ -199,6 +245,7 @@ export class SuggestionController {
     }
 
     async recover() {
+        if (this.readSettings) await this.syncSettings();
         if (!this.readActivity || this.completed || this.recovering || this.epoch !== 0) return;
         this.recovering = true;
         const epoch = this.epoch;
@@ -210,7 +257,7 @@ export class SuggestionController {
             const events = await this.readContext(abort.signal, { includeLifecycle: true });
             if (epoch !== this.epoch || !hasCompletedExchange(events, activity.mode)) return;
             const current = await this.readActivity();
-            if (epoch !== this.epoch || this.completed || current.hasActiveWork || current.abortable || !this.enabled) return;
+            if (epoch !== this.epoch || this.completed || current.hasActiveWork || current.abortable) return;
             this.context = conversationContext(events);
             await this.complete();
         } catch (error) {
@@ -260,6 +307,9 @@ export class SuggestionController {
     }
 
     async complete() {
+        const activityVersion = this.activityVersion;
+        if (this.readSettings) await this.syncSettings();
+        if (activityVersion !== this.activityVersion || this.disposed) return;
         if (this.completed) return;
         this.completed = true;
         this.busy = false;
@@ -286,7 +336,21 @@ export class SuggestionController {
     }
 
     async generateForCompletedTurn(append = false) {
+        const operation = Symbol();
+        this.generationPending = operation;
+        if (this.readSettings) {
+            try { await this.syncSettings(); }
+            catch (error) {
+                if (this.generationPending === operation) this.generationPending = undefined;
+                await this.notify(`Suggestions unavailable: ${error.message}`);
+                return;
+            }
+        }
+        if (this.generationPending !== operation || !this.completed || this.busy || this.disposed) return;
         const epoch = this.epoch;
+        const preferences = structuredClone(this.preferences);
+        const previousCards = this.suggestions;
+        this.generationCards = { operation, cards: previousCards };
         const existing = append ? [...this.suggestions] : [];
         const maxSuggestions = Math.min(3, 6 - existing.length);
         const abort = new AbortController();
@@ -301,7 +365,9 @@ export class SuggestionController {
             const suggestions = parseSuggestions(await this.generate(this.context, abort.signal, undefined, {
                 existingSuggestions: existing.map(({ label, prompt }) => ({ label, prompt })),
                 maxSuggestions,
+                preferences,
             }), { allowDuplicates: append });
+            if (this.readSettings) await this.syncSettings();
             if (epoch !== this.epoch) return;
             const seen = new Set(existing.map((item) => normalizedPrompt(item.prompt)));
             const additions = suggestions.filter((item) => {
@@ -323,9 +389,11 @@ export class SuggestionController {
             await this.notify(this.message);
         } finally {
             if (this.abort === abort) this.abort = undefined;
+            if (this.generationCards?.operation === operation) this.generationCards = undefined;
+            if (this.generationPending === operation) this.generationPending = undefined;
         }
         if (epoch === this.epoch) {
-            try { await this.onReady(); }
+            try { if (this.preferences.openAutomatically) await this.onReady(); }
             catch (error) { await this.notify(`Could not open next prompt suggestions: ${error.message}. Use /next-prompts open.`); }
         }
     }
@@ -355,7 +423,10 @@ export class SuggestionController {
     }
 
     dispose() {
+        this.activityVersion = (this.activityVersion || 0) + 1;
+        this.disposed = true;
         this.epoch++;
         this.abort?.abort();
+        this.generationPending = undefined;
     }
 }

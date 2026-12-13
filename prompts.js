@@ -1,4 +1,6 @@
-export function createPromptPanel({ request, isLocked, onSending, onSent, onCompose }) {
+import { createSuggestionSettingsPanel } from "./provider/settings-ui.js";
+
+export function createPromptPanel({ request, requestSettings, listModels, isLocked, onSending, onSent, onCompose }) {
     const $ = id => document.getElementById(id);
     const cards = $("prompt-cards");
     const edits = new Map();
@@ -6,6 +8,13 @@ export function createPromptPanel({ request, isLocked, onSending, onSent, onComp
     let timer;
     let blocked = false;
     let submitting = false;
+    const settingsPanel = createSuggestionSettingsPanel({
+        container: $("prompt-settings"),
+        requestSettings, listModels,
+        onSaved: refresh,
+        regenerate: () => act("regenerate"),
+        resetOverride: () => act("enabled", { enabled: null }),
+    });
 
     function error(message = "") {
         $("prompt-error").textContent = message;
@@ -64,6 +73,8 @@ export function createPromptPanel({ request, isLocked, onSending, onSent, onComp
         if (previous?.providerId === state.providerId && previous.revision > state.revision) return;
         view.state = state;
         $("prompt-auto").checked = state.enabled ?? true;
+        $("prompt-auto").title = state.enabledOverride == null ? "Using saved generation default. Changing this sets a session override." : "Session override. Use Suggestion settings to return to the saved default.";
+        settingsPanel.sync(state);
         const draftOnly = state.delivery === "draft";
         $("prompt-hint").textContent = draftOnly ? "Choose a prompt to draft a message." : "Choose a prompt to send as you.";
         $("prompt-status").textContent = state.available && state.status === "ready" ? "" : state.message;
@@ -180,6 +191,6 @@ export function createPromptPanel({ request, isLocked, onSending, onSent, onComp
         },
         setBlocked(value) { blocked = value; controls(); },
         sync: controls,
-        hasDraft() { return submitting || !!cards.querySelector(".prompt-editor:not([hidden])"); },
+        hasDraft() { return submitting || settingsPanel.hasDraft() || !!cards.querySelector(".prompt-editor:not([hidden])"); },
     };
 }

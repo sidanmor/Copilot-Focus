@@ -45,6 +45,19 @@ placement, including left/right. AI ranking and suggestion generation may consum
 additional Copilot usage; bounded conversation context is sent to Copilot's model
 service.
 
+**Suggestion settings**, inside either canvas's next-prompts area, are shared
+across both views and reloads, separately from Focus's session-ranking Settings.
+Choose soft topic preferences (none means balanced), optional guidance, and Auto
+or an available account/runtime model for background suggestions only.
+**Generate automatically** and **Open panel automatically** are independent saved
+defaults; **Auto (this session)** overrides generation until the provider reloads,
+with **Use saved default** in Suggestion settings to remove that override.
+**Save** keeps cards and applies to future generation; **Save & regenerate**
+refreshes them without sending. Guidance never grants access or changes chat
+instructions; do not enter secrets. Preferences are stored locally under
+`COPILOT_HOME/extension-data/next-prompt-suggestions/settings.json` (default
+`~/.copilot`). Model discovery failures show a retry option; Auto stays usable.
+
 ## Watch: two short walkthroughs
 
 ### Focus: choose and review a session

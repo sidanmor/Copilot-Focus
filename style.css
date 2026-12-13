@@ -1,3 +1,5 @@
+@import url("./provider/settings.css");
+
 :root {
     color-scheme: light dark;
     --bg: var(--background-color-default, #0d1117);

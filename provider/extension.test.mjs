@@ -8,12 +8,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { startSuggestionServer } from "./server.mjs";
 import { readProvider } from "./registry.mjs";
 import { PromptBridge } from "../prompt-bridge.mjs";
+import { SuggestionSettings } from "./preferences.mjs";
 
-for (const retained of [false, true]) {
-    test(`${retained ? "retained" : "automatic"} panel shares recovery, cards and sends with Focus`, async t => {
+for (const [retained, autoOpen] of [[false, true], [true, true], [false, false]]) {
+    test(`${retained ? "retained" : autoOpen ? "automatic" : "manual-only"} panel shares recovery, cards and sends with Focus`, async t => {
         const home = await mkdtemp(join(tmpdir(), "focus-extension-"));
         const previousHome = process.env.COPILOT_HOME;
         process.env.COPILOT_HOME = home;
+        if (!autoOpen) {
+            const store = new SuggestionSettings();
+            await store.update({ ...await store.read(), openAutomatically: false });
+        }
         let canvas, url, provider, options, generations = 0, opens = 0;
         let release;
         const generationGate = new Promise(resolve => { release = resolve; });
@@ -88,7 +93,7 @@ for (const retained of [false, true]) {
             else process.env.COPILOT_HOME = previousHome;
             await rm(home, { recursive: true, force: true });
         });
-        await import(`./extension.mjs?retained=${retained}`);
+        await import(`./extension.mjs?retained=${retained}&autoOpen=${autoOpen}`);
         const bridge = new PromptBridge({ authorize: async id => assert.equal(id, session.sessionId) });
         // A Focus poll before recovery finishes must not suppress the native panel.
         await bridge.invoke({ sessionId: session.sessionId });
@@ -97,7 +102,7 @@ for (const retained of [false, true]) {
             const deadline = Date.now() + 2000;
             for (;;) {
                 const state = await bridge.invoke({ sessionId: session.sessionId });
-                if (state.status === "ready" && (retained || opens)) return state;
+                if (state.status === "ready" && (retained || !autoOpen || opens)) return state;
                 assert.notEqual(state.status, "error", state.message);
                 assert.ok(Date.now() < deadline, state.message);
                 await delay(10);
@@ -105,7 +110,11 @@ for (const retained of [false, true]) {
         }
         const recovered = await ready();
         assert.equal(generations, 1);
-        assert.equal(opens, retained ? 0 : 1);
+        assert.equal(opens, retained || !autoOpen ? 0 : 1);
+        if (!autoOpen) {
+            await options.interaction.commands[0].handler({ args: "open" });
+            assert.equal(opens, 1, "manual /next-prompts open ignores the automatic-opening preference");
+        }
         const token = new URL(url).searchParams.get("token");
         const native = await (await fetch(new URL("/api/state", url), {
             headers: { "x-suggestions-token": token },

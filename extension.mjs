@@ -10,12 +10,15 @@ import { assessSessions } from "./assess.mjs";
 import { PromptBridge } from "./prompt-bridge.mjs";
 import { FocusSuggestions } from "./focus-prompts.mjs";
 import { focusSession } from "./navigation.mjs";
+import { SuggestionSettings } from "./provider/preferences.mjs";
+import { listSuggestionModels } from "./provider/generate.mjs";
 
 const servers = new Map();
 let hub;
 let monitor;
 let bridge;
 let prompts;
+const suggestionSettings = new SuggestionSettings();
 const desktopSources = ["list_sessions_and_chats", "get_sessions_status"];
 
 async function startServer() {
@@ -24,6 +27,10 @@ async function startServer() {
         [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
             .map(async ([route, file, type]) => [route, { body: await readFile(new URL(file, import.meta.url)), type }]),
     ));
+    for (const file of ["settings-ui.js", "preferences-schema.js", "settings.css"]) {
+        assets.set(`/provider/${file}`, { body: await readFile(new URL(`provider/${file}`, import.meta.url)),
+            type: file.endsWith(".css") ? "text/css" : "text/javascript" });
+    }
     const server = createServer(async (req, res) => {
         const origin = `http://127.0.0.1:${server.address().port}`;
         res.setHeader("Cache-Control", "no-store");
@@ -81,6 +88,16 @@ async function dispatch(action, input = {}) {
         case "focus_state": return monitor.readState();
         case "focus_feedback": return monitor.feedback(input);
         case "prompts": return prompts.invoke(input);
+        case "suggestion_models": return { models: await listSuggestionModels() };
+        case "suggestion_settings": {
+            if (!input || typeof input !== "object" || Array.isArray(input)) {
+                throw new FocusError("invalid_settings", "Choose valid suggestion settings.");
+            }
+            if (!Object.keys(input).length) return suggestionSettings.read();
+            const saved = await suggestionSettings.update(input, listSuggestionModels);
+            await draftSuggestions.syncSettings();
+            return saved;
+        }
         case "settings": return monitor.updateSettings(input);
         case "diagnostics": return {
             hostingSessionId: session.sessionId,
@@ -139,7 +156,13 @@ monitor = new FocusMonitor({
 const draftSuggestions = new FocusSuggestions({
     readState: () => monitor.readState(),
     readConversation: id => hub.conversation({ sessionId: id }),
+    readSettings: () => suggestionSettings.read(),
 });
+const suggestionSettingsTimer = setInterval(() => {
+    void draftSuggestions.syncSettings().catch(error =>
+        session.log(`Suggestion settings unavailable: ${error.message}`, { level: "error" }));
+}, 1000);
+suggestionSettingsTimer.unref();
 prompts = new PromptBridge({
     fallback: draftSuggestions,
     authorize: async id => {
@@ -152,4 +175,4 @@ monitor.start();
 // Live event observation requires eager activation, rather than a dormant manifest.
 session.on("user.message", () => { hub.invalidateConversation(); monitor.wake(); });
 session.on("assistant.message", () => { hub.invalidateConversation(); monitor.wake(); });
-session.on("session.shutdown", () => { draftSuggestions.dispose(); void monitor.stop(); });
+session.on("session.shutdown", () => { clearInterval(suggestionSettingsTimer); draftSuggestions.dispose(); void monitor.stop(); });

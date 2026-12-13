@@ -6,9 +6,16 @@ import { join } from "node:path";
 import { SuggestionController } from "../provider/suggestions.mjs";
 import { FocusSettings, isIncluded, selectionTree, descendantIds, statistics } from "../settings.mjs";
 import { evidenceFor } from "../attention.mjs";
+import { SuggestionSettings } from "../provider/preferences.mjs";
+import { startSuggestionServer } from "../provider/server.mjs";
 
 const directory = await mkdtemp(join(tmpdir(), "focus-browser-fixture-"));
 const store = new FocusSettings(directory);
+const suggestionStore = new SuggestionSettings(join(directory, "suggestions"));
+const models = async () => {
+    if (failModels) throw new Error("Synthetic model discovery unavailable.");
+    return [{ id: "fixture-model", name: "Fixture model" }];
+};
 const roster = [
     { id: "root", name: "Release planning", parentId: null, status: "idle", appUrl: "ghapp://sessions/root" },
     { id: "child", name: "Nested implementation", parentId: "root", status: "idle", appUrl: "ghapp://sessions/child" },
@@ -19,10 +26,12 @@ await store.reconcile(roster);
 const actions = [], drafts = new Map(), controllers = new Map();
 let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false, readOnly = false, draftUnavailable = false;
 let sequence = 0;
+let failModels = false;
 const providerId = "11111111-1111-4111-8111-111111111111";
 for (const item of roster) {
     const controller = new SuggestionController({
         sessionId: item.id,
+        readSettings: () => suggestionStore.read(),
         readContext: async () => [
             { type: "user.message", data: { content: "Present a plan, without implementation." } },
             { type: "assistant.message", data: { content: "Here is the requested plan." } },
@@ -36,6 +45,7 @@ for (const item of roster) {
     await controller.complete();
     controllers.set(item.id, controller);
 }
+const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models });
 const histories = roster.map(item => ({ sessionId: item.id, user: "Prepare this for review.", assistant: "Here is the requested deliverable.", timestamp: new Date().toISOString() }));
 const assessments = roster.map(item => ({ sessionId: item.id, needsAttention: true, confidence: "high",
     evidence: evidenceFor(item, histories.find(row => row.sessionId === item.id)) }));
@@ -76,12 +86,15 @@ const server = createServer(async (req, res) => {
     const json = (value, code = 200) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(value)); };
     try {
         if (req.url === "/fixture") {
-            if (req.method === "GET") return json({ actions, settings: await store.read() });
+            if (req.method === "GET") return json({ actions, settings: await store.read(),
+                suggestionSettings: await suggestionStore.read(), nativeUrl: native.url,
+                suggestions: Object.fromEntries([...controllers].map(([id, value]) => [id, value.snapshot()])) });
             let body = ""; for await (const chunk of req) body += chunk;
             const input = JSON.parse(body);
             if (input.choice) choice = input.choice;
             if (input.stale !== undefined) stale = input.stale;
             if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
+            if (input.failModels !== undefined) failModels = input.failModels;
             if (input.blockConversation !== undefined) blockConversation = input.blockConversation;
             if (input.noCalendar !== undefined) noCalendar = input.noCalendar;
             if (input.outsideHours !== undefined) outsideHours = input.outsideHours;
@@ -95,7 +108,8 @@ const server = createServer(async (req, res) => {
         }
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
-            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "navigation.mjs", "style.css"].includes(file)) return json({ error: "Not found" }, 404);
+            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "navigation.mjs", "style.css",
+                "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
             res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:" });
@@ -104,6 +118,13 @@ const server = createServer(async (req, res) => {
         let body = ""; for await (const chunk of req) body += chunk;
         const { action, input = {} } = JSON.parse(body);
         if (action === "focus_state") return json(await snapshot());
+        if (action === "suggestion_models") return json({ models: await models() });
+        if (action === "suggestion_settings") {
+            if (!Object.keys(input).length) return json(await suggestionStore.read());
+            const saved = await suggestionStore.update(input, models);
+            await Promise.all([...controllers.values()].map(value => value.syncSettings()));
+            return json(saved);
+        }
         if (action === "settings") return json(await store.update(input, roster));
         if (action === "draft") {
             if (draftUnavailable) return json({ error: "Draft persistence is unavailable.", code: "draft_storage_unavailable" }, 503);
@@ -121,6 +142,7 @@ const server = createServer(async (req, res) => {
         if (action === "prompts") {
             if (failPrompts) return json({ error: "Synthetic provider unavailable." }, 503);
             const controller = controllers.get(input.sessionId);
+            await controller.syncSettings();
             const operation = input.action || "state";
             if (operation === "enabled") controller.setEnabled(input.enabled);
             if (operation === "more") await controller.moreIdeas(input);
@@ -142,6 +164,7 @@ const server = createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/#fixture`, directory }));
 async function close() {
+    await native.close();
     for (const controller of controllers.values()) controller.dispose();
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

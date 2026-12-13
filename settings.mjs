@@ -1,4 +1,4 @@
-import { createServer, createConnection } from "node:net";
+import { acquireSettingsLock } from "./provider/settings-lock.mjs";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -53,28 +53,11 @@ export class FocusSettings {
     }
 
     async acquire() {
-        const deadline = Date.now() + 3000;
-        while (Date.now() < deadline) {
-            const server = createServer(socket => socket.end("focus-settings-v1\n"));
-            const acquired = await new Promise((resolve, reject) => {
-                server.once("error", error => error.code === "EADDRINUSE" ? resolve(false) : reject(error));
-                server.listen(this.port, "127.0.0.1", () => resolve(true));
-            });
-            if (acquired) return () => new Promise(resolve => server.close(resolve));
-            await new Promise((resolve, reject) => {
-                const socket = createConnection({ port: this.port, host: "127.0.0.1" });
-                let banner = "";
-                socket.setTimeout(500, () => socket.destroy(new Error("Settings lock timed out.")));
-                socket.on("data", chunk => {
-                    banner += chunk.toString();
-                    if (banner.length > 100) socket.destroy(new Error("Settings lock belongs to another service."));
-                });
-                socket.once("error", error => error.code === "ECONNREFUSED" ? resolve() : reject(error));
-                socket.once("end", () => banner === "focus-settings-v1\n" ? resolve() : reject(new Error("Settings lock belongs to another service.")));
-            });
-            await new Promise(resolve => setTimeout(resolve, 10));
+        try { return await acquireSettingsLock(this.port); }
+        catch (error) {
+            if (error.code === "settings_busy") throw new FocusError("settings_busy", "Focus settings are busy. Nothing was changed; try again.");
+            throw error;
         }
-        throw new FocusError("settings_busy", "Focus settings are busy. Nothing was changed; try again.");
     }
 
     async transaction(change) {

@@ -3,14 +3,20 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { SuggestionError } from "./suggestions.mjs";
 import { publishProvider } from "./registry.mjs";
+import { SuggestionSettings } from "./preferences.mjs";
+import { listSuggestionModels } from "./generate.mjs";
 
-export async function startSuggestionServer({ controller, advertise = false, registryDirectory }) {
+export async function startSuggestionServer({ controller, advertise = false, registryDirectory,
+    settings = new SuggestionSettings(), listModels = listSuggestionModels }) {
     const providerId = randomUUID();
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all([
         ["/", "ui.html", "text/html; charset=utf-8"],
         ["/ui.js", "ui.js", "text/javascript; charset=utf-8"],
         ["/ui.css", "ui.css", "text/css; charset=utf-8"],
+        ["/settings-ui.js", "settings-ui.js", "text/javascript; charset=utf-8"],
+        ["/preferences-schema.js", "preferences-schema.js", "text/javascript; charset=utf-8"],
+        ["/settings.css", "settings.css", "text/css; charset=utf-8"],
     ].map(async ([route, file, type]) =>
         [route, { type, body: await readFile(new URL(file, import.meta.url)) }])));
     let origin;
@@ -34,7 +40,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
                 res.writeHead(204);
                 return res.end();
             }
-            if (req.method === "GET" && ["/ui.js", "/ui.css"].includes(url.pathname)) {
+            if (req.method === "GET" && url.pathname !== "/" && assets.has(url.pathname)) {
                 const asset = assets.get(url.pathname);
                 res.writeHead(200, { "Content-Type": asset.type });
                 return res.end(asset.body);
@@ -53,8 +59,13 @@ export async function startSuggestionServer({ controller, advertise = false, reg
                 res.writeHead(200, { "Content-Type": assets.get("/").type });
                 return res.end(assets.get("/").body);
             }
-            if (req.method === "GET" && url.pathname === "/api/state") return apiResult(controller.snapshot());
-            if (req.method === "POST" && ["/api/select", "/api/enabled", "/api/regenerate", "/api/more"].includes(url.pathname)) {
+            if (req.method === "GET" && url.pathname === "/api/settings") return apiResult(await settings.read());
+            if (req.method === "GET" && url.pathname === "/api/models") return apiResult({ models: await listModels() });
+            if (req.method === "GET" && url.pathname === "/api/state") {
+                await controller.syncSettings();
+                return apiResult(controller.snapshot());
+            }
+            if (req.method === "POST" && ["/api/select", "/api/enabled", "/api/regenerate", "/api/more", "/api/settings"].includes(url.pathname)) {
                 if (req.headers["content-type"] !== "application/json") return json(415, { error: "JSON required." });
                 const chunks = [];
                 let bytes = 0;
@@ -70,8 +81,14 @@ export async function startSuggestionServer({ controller, advertise = false, reg
                     return json(400, { error: "Invalid JSON." });
                 }
                 if (!input || typeof input !== "object" || Array.isArray(input)) return json(400, { error: "Object required." });
+                if (url.pathname === "/api/settings") {
+                    const saved = await settings.update(input, listModels);
+                    await controller.syncSettings();
+                    return apiResult(saved);
+                }
+                await controller.syncSettings();
                 if (url.pathname === "/api/enabled") {
-                    if (typeof input.enabled !== "boolean") return json(400, { error: "Boolean enabled required." });
+                    if (input.enabled !== null && typeof input.enabled !== "boolean") return json(400, { error: "Boolean enabled or null (saved default) required." });
                     controller.setEnabled(input.enabled);
                     return apiResult(controller.snapshot());
                 }
@@ -87,7 +104,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
             }
             json(404, { error: "Not found." });
         } catch (error) {
-            json(error instanceof SuggestionError ? error.status : 500, { error: error.message });
+            json(error instanceof SuggestionError ? error.status : error.status || 500, { error: error.message, code: error.code });
         }
     });
     server.requestTimeout = 15000;

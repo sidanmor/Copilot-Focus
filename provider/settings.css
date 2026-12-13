@@ -1,0 +1,12 @@
+.suggestion-settings { margin: 12px 0; border-top: 1px solid var(--border-color-default, #8885); padding-top: 8px; font-size: 12px; }
+.suggestion-settings summary { cursor: pointer; padding: 6px 0; }
+.suggestion-settings form { display: grid; gap: 8px; padding: 8px 0; }
+.suggestion-settings p { margin: 0; opacity: .8; }
+.suggestion-settings label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.suggestion-settings fieldset { display: grid; gap: 6px; border: 1px solid var(--border-color-default, #8885); border-radius: 6px; }
+.suggestion-settings textarea { flex-basis: 100%; width: 100%; box-sizing: border-box; }
+.suggestion-settings select, .suggestion-settings button { font: inherit; color: inherit; background: var(--background-color-default, transparent); border: 1px solid var(--border-color-default, #8885); border-radius: 6px; padding: 6px; }
+.suggestion-settings button { cursor: pointer; }
+.suggestion-settings button:disabled { opacity: .5; cursor: not-allowed; }
+.suggestion-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggestion-settings .save-status, .suggestion-settings .model-status { overflow-wrap: anywhere; }

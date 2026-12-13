@@ -1,3 +1,5 @@
+import { createSuggestionSettingsPanel } from "./settings-ui.js";
+
 const token = new URL(location.href).searchParams.get("token");
 const status = document.querySelector("#status");
 const cards = document.querySelector("#suggestions");
@@ -10,6 +12,17 @@ let latestState;
 let pending = false;
 let connected = false;
 let connectionError = false;
+const settingsPanel = createSuggestionSettingsPanel({
+    container: document.querySelector("#suggestion-settings"),
+    requestSettings: body => request("/api/settings", body),
+    listModels: async () => (await request("/api/models")).models,
+    onSaved: refresh,
+    regenerate: async () => {
+        const result = await request("/api/regenerate", { revision: latestState.revision });
+        render(result);
+    },
+    resetOverride: () => act("/api/enabled", { enabled: null }),
+});
 
 async function request(path, body) {
     const response = await fetch(path, {
@@ -19,7 +32,7 @@ async function request(path, body) {
         signal: AbortSignal.timeout(45000),
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    if (!response.ok) throw Object.assign(new Error(data.error || `Request failed (${response.status}).`), { code: data.code });
     return data;
 }
 
@@ -60,6 +73,8 @@ function render(state, force = false) {
     if (state.revision < revision) return;
     latestState = state;
     enabled.checked = state.enabled;
+    enabled.title = state.enabledOverride == null ? "Using saved generation default. Changing this sets a session override." : "Session override. Use Suggestion settings to return to the saved default.";
+    settingsPanel.sync(state);
     if (state.revision === revision && !force) {
         syncControls();
         return;

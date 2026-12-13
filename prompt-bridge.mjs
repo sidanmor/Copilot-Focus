@@ -35,8 +35,8 @@ export class PromptBridge {
         if (["regenerate", "more", "select"].includes(action) && !Number.isInteger(revision)) {
             throw new FocusError("invalid_suggestions_request", "A current suggestion revision is required.");
         }
-        if (action === "enabled" && typeof enabled !== "boolean") {
-            throw new FocusError("invalid_suggestions_request", "Auto must be on or off.");
+        if (action === "enabled" && enabled !== null && typeof enabled !== "boolean") {
+            throw new FocusError("invalid_suggestions_request", "Auto must be on, off, or the saved default.");
         }
         if (action === "select" && (typeof id !== "string" || !id ||
             (prompt !== undefined && (typeof prompt !== "string" || !prompt.trim() || prompt.length > 1500)))) {
@@ -76,7 +76,7 @@ export class PromptBridge {
             throw new FocusError("invalid_suggestions_response", "The suggestion provider returned invalid cards.");
         }
         if (this.fallback && ["waiting", "disabled"].includes(result.status) && !result.canRegenerate && action !== "select") {
-            return this.fallback.invoke({ sessionId, action: "state" }, { enabled: result.enabled });
+            return this.fallback.invoke({ sessionId, action: "state" }, { enabled: result.enabled, enabledOverride: result.enabledOverride });
         }
         return { ...result, available: true, delivery: "native" };
     }

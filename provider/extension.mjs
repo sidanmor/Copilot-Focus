@@ -2,6 +2,7 @@ import { joinSession, createCanvas } from "@microsoft/copilot-sdk/extension";
 import { SuggestionController, readConversationEvents } from "./suggestions.mjs";
 import { generateSuggestions } from "./generate.mjs";
 import { startSuggestionServer } from "./server.mjs";
+import { SuggestionSettings } from "./preferences.mjs";
 
 const canvasId = "next-prompt-suggestions";
 const instanceId = "next-prompts-panel";
@@ -9,6 +10,8 @@ let controller;
 let provider;
 let autoOpen = true;
 let opened = false;
+const settings = new SuggestionSettings();
+let settingsTimer;
 
 async function openPanel(session) {
     await session.rpc.canvas.open({ canvasId, instanceId, input: {} });
@@ -28,6 +31,7 @@ function initializeController(session) {
             return { ...activity, mode };
         },
         generate: generateSuggestions,
+        readSettings: () => settings.read(),
         send: (prompt) => session.send({ prompt }),
         notify: (message) => session.log(message, { level: "warning" }),
         onReady: async () => {
@@ -38,7 +42,12 @@ function initializeController(session) {
         },
     });
     // Both canvases use this provider, including retained panels reopened during join.
-    provider = startSuggestionServer({ controller, advertise: true });
+    provider = startSuggestionServer({ controller, advertise: true, settings });
+    settingsTimer = setInterval(() => {
+        void controller.syncSettings().catch(error =>
+            session.log(`Suggestion settings unavailable: ${error.message}`, { level: "error" }));
+    }, 1000);
+    settingsTimer.unref();
 }
 
 const canvas = createCanvas({
@@ -50,7 +59,7 @@ const canvas = createCanvas({
         name: "status",
         description: "Read suggestion state without submitting a prompt.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
-        handler: () => controller.snapshot(),
+        handler: async () => { await controller.syncSettings(); return controller.snapshot(); },
     }],
     open: async ({ sessionId, session }) => {
         if (sessionId !== session.sessionId) throw new Error("This panel belongs to a different conversation.");
@@ -78,6 +87,7 @@ const session = await joinSession({
         handler: async ({ args }) => {
             const action = args.trim().toLowerCase() || "open";
             if (action === "open") return openPanel(session);
+            await controller.syncSettings();
             if (action === "on" || action === "off") controller.setEnabled(action === "on");
             else if (action !== "status") {
                 await session.log("Usage: /next-prompts open|on|off|status");
@@ -91,7 +101,10 @@ const session = await joinSession({
         name: "next_prompt_suggestions_status",
         description: "Read automatic next-prompt suggestion status. Does not generate or submit prompts.",
         parameters: { type: "object", properties: {}, additionalProperties: false },
-        handler: () => ({ textResultForLlm: JSON.stringify(controller.snapshot()), resultType: "success" }),
+        handler: async () => {
+            await controller.syncSettings();
+            return { textResultForLlm: JSON.stringify(controller.snapshot()), resultType: "success" };
+        },
     }] },
 });
 
@@ -105,6 +118,7 @@ for (const type of ["user.message", "assistant.turn_start", "assistant.message",
     });
 }
 session.on("session.shutdown", () => {
+    clearInterval(settingsTimer);
     controller.dispose();
     void provider.then(value => value.close()).catch(error =>
         session.log(`Next prompt provider shutdown: ${error.message}`, { level: "warning" }));

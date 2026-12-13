@@ -13,16 +13,18 @@ function contextKey(state, id) {
 }
 
 export class FocusSuggestions {
-    constructor({ readState, readConversation, generate = generateSuggestions }) {
+    constructor({ readState, readConversation, generate = generateSuggestions, readSettings }) {
         this.readState = readState;
         this.readConversation = readConversation;
         this.generate = generate;
+        this.readSettings = readSettings;
         this.entries = new Map();
     }
 
     owns(id, providerId) { return this.entries.get(id)?.providerId === providerId; }
 
-    async invoke(input, { enabled } = {}) {
+    async invoke(input, options = {}) {
+        const { enabled } = options;
         const { sessionId, action = "state", providerId, revision } = input;
         const state = await this.readState();
         const { item, key } = contextKey(state, sessionId);
@@ -34,6 +36,7 @@ export class FocusSuggestions {
             entry = { providerId: randomUUID(), key: null, usedAt: Date.now() };
             const controller = new SuggestionController({
                 sessionId,
+                readSettings: this.readSettings,
                 readContext: async () => {
                     const context = await this.readConversation(sessionId);
                     if (!context.available) throw new Error("No readable completed exchange. Open chat for current messages.");
@@ -59,7 +62,10 @@ export class FocusSuggestions {
         }
         entry.usedAt = Date.now();
         const controller = entry.controller;
-        if (typeof enabled === "boolean" && controller.enabled !== enabled) controller.setEnabled(enabled);
+        if (this.readSettings) await controller.syncSettings();
+        if (Object.hasOwn(options, "enabledOverride") && options.enabledOverride !== undefined) {
+            if (controller.enabledOverride !== options.enabledOverride) controller.setEnabled(options.enabledOverride);
+        } else if (typeof enabled === "boolean" && controller.enabled !== enabled) controller.setEnabled(enabled);
         if (entry.key !== key) {
             entry.key = key;
             controller.invalidate();
@@ -74,7 +80,7 @@ export class FocusSuggestions {
                 .catch(error => controller.update("error", `Suggestions unavailable: ${error.message}`));
         }
         if (action === "enabled") {
-            if (typeof input.enabled !== "boolean") throw new FocusError("invalid_suggestions_request", "Auto must be on or off.");
+            if (input.enabled !== null && typeof input.enabled !== "boolean") throw new FocusError("invalid_suggestions_request", "Auto must be on, off, or the saved default.");
             controller.setEnabled(input.enabled);
         } else if (action === "regenerate" || action === "more") {
             await (action === "more" ? controller.moreIdeas({ revision }) : controller.regenerate({ revision }));
@@ -91,6 +97,8 @@ export class FocusSuggestions {
         } else if (action !== "state") throw new FocusError("invalid_suggestions_request", "Choose a valid suggestion action.");
         return { ...controller.snapshot(), available: true, providerId: entry.providerId, delivery: "draft" };
     }
+
+    async syncSettings() { await Promise.all([...this.entries.values()].map(entry => entry.controller.syncSettings())); }
 
     dispose() { for (const entry of this.entries.values()) entry.controller.dispose(); }
 }
