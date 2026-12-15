@@ -2,6 +2,7 @@ import { createPromptPanel } from "./prompts.js";
 import { createSettingsPanel } from "./settings-ui.js";
 import { renderConversation } from "./conversation.js";
 import { rankedChoices, priorityView } from "./navigation.mjs";
+import { createUpdateBanner } from "./provider/update-ui.js";
 
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
@@ -80,6 +81,11 @@ async function api(action, input = {}) {
     if (!response.ok) throw Object.assign(new Error(data.error || `Request failed (${response.status}).`), { code: data.code });
     return data;
 }
+createUpdateBanner({
+    container: $("plugin-updates"),
+    read: () => api("plugin_update"),
+    dismiss: version => api("dismiss_plugin_update", { version }),
+});
 function minutes(value) { return value < 1 ? "<1 min" : `${Math.ceil(value)} min`; }
 function estimatedMinutes(value) { return value < 1 ? "<1 min" : `~${minutes(value)}`; }
 function time(value) { return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }

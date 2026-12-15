@@ -26,6 +26,22 @@ Reload extensions in existing local sessions or restart Copilot Desktop.
 next-prompt-suggestions copies/plugins first, without deleting their artifacts
 or drafts. Use one installation source so duplicate engines do not run.
 
+## Updates
+
+Subscribe to **Watch → Custom → Releases** on this repository for announcements.
+Both canvases show a dismissible notice when a newer stable GitHub Release is
+available, with release notes and this command:
+
+```powershell
+copilot plugin update focus@sidanmor-focus
+```
+
+Reload extensions in existing sessions or restart Copilot Desktop afterward.
+The background check is shared across local sessions and cached for 24 hours;
+dismissing a version hides it in both canvases, but not future releases.
+Nothing is installed automatically. Older installations must update once to
+version 1.1.0 or later before they can show these notices.
+
 ## Use
 
 1. Open **Focus** from **Canvases**. Follow its recommendation, browse with the

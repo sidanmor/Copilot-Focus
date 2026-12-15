@@ -6,9 +6,10 @@ import { publishProvider } from "./registry.mjs";
 import { SuggestionSettings } from "./preferences.mjs";
 import { listSuggestionModels } from "./generate.mjs";
 import { canvasContentSecurityPolicy } from "./canvas-security.mjs";
+import { PluginUpdates } from "./updates.mjs";
 
 export async function startSuggestionServer({ controller, advertise = false, registryDirectory,
-    settings = new SuggestionSettings(), listModels = listSuggestionModels }) {
+    settings = new SuggestionSettings(), listModels = listSuggestionModels, updates = new PluginUpdates() }) {
     const providerId = randomUUID();
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all([
@@ -18,6 +19,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
         ["/settings-ui.js", "settings-ui.js", "text/javascript; charset=utf-8"],
         ["/preferences-schema.js", "preferences-schema.js", "text/javascript; charset=utf-8"],
         ["/settings.css", "settings.css", "text/css; charset=utf-8"],
+        ["/update-ui.js", "update-ui.js", "text/javascript; charset=utf-8"],
     ].map(async ([route, file, type]) =>
         [route, { type, body: await readFile(new URL(file, import.meta.url)) }])));
     let origin;
@@ -61,11 +63,12 @@ export async function startSuggestionServer({ controller, advertise = false, reg
             }
             if (req.method === "GET" && url.pathname === "/api/settings") return apiResult(await settings.read());
             if (req.method === "GET" && url.pathname === "/api/models") return apiResult({ models: await listModels() });
+            if (req.method === "GET" && url.pathname === "/api/update") return apiResult(await updates.status());
             if (req.method === "GET" && url.pathname === "/api/state") {
                 await controller.syncSettings();
                 return apiResult(controller.snapshot());
             }
-            if (req.method === "POST" && ["/api/select", "/api/enabled", "/api/regenerate", "/api/more", "/api/settings"].includes(url.pathname)) {
+            if (req.method === "POST" && ["/api/select", "/api/enabled", "/api/regenerate", "/api/more", "/api/settings", "/api/update/dismiss"].includes(url.pathname)) {
                 if (req.headers["content-type"] !== "application/json") return json(415, { error: "JSON required." });
                 const chunks = [];
                 let bytes = 0;
@@ -81,6 +84,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
                     return json(400, { error: "Invalid JSON." });
                 }
                 if (!input || typeof input !== "object" || Array.isArray(input)) return json(400, { error: "Object required." });
+                if (url.pathname === "/api/update/dismiss") return apiResult(await updates.dismiss(input.version));
                 if (url.pathname === "/api/settings") {
                     const saved = await settings.update(input, listModels);
                     await controller.syncSettings();

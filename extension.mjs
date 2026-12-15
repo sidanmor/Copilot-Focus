@@ -13,6 +13,7 @@ import { focusSession } from "./navigation.mjs";
 import { SuggestionSettings } from "./provider/preferences.mjs";
 import { listSuggestionModels } from "./provider/generate.mjs";
 import { canvasContentSecurityPolicy } from "./provider/canvas-security.mjs";
+import { PluginUpdates } from "./provider/updates.mjs";
 
 const servers = new Map();
 let hub;
@@ -20,6 +21,7 @@ let monitor;
 let bridge;
 let prompts;
 const suggestionSettings = new SuggestionSettings();
+const updates = new PluginUpdates();
 const desktopSources = ["list_sessions_and_chats", "get_sessions_status"];
 
 async function startServer() {
@@ -28,7 +30,7 @@ async function startServer() {
         [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
             .map(async ([route, file, type]) => [route, { body: await readFile(new URL(file, import.meta.url)), type }]),
     ));
-    for (const file of ["settings-ui.js", "preferences-schema.js", "settings.css"]) {
+    for (const file of ["settings-ui.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
         assets.set(`/provider/${file}`, { body: await readFile(new URL(`provider/${file}`, import.meta.url)),
             type: file.endsWith(".css") ? "text/css" : "text/javascript" });
     }
@@ -67,7 +69,7 @@ async function startServer() {
             const result = await dispatch(input.action, input.input);
             return json(200, result);
         } catch (error) {
-            return json(error instanceof CanvasError || error instanceof FocusError ? 400 : 500, { error: error.message, code: error.code });
+            return json(error.status || (error instanceof CanvasError || error instanceof FocusError ? 400 : 500), { error: error.message, code: error.code });
         }
     });
     await new Promise((resolve, reject) => {
@@ -87,6 +89,8 @@ async function dispatch(action, input = {}) {
         case "rename_current": return hub.rename(input);
         case "open_chat": return hub.openChat(input);
         case "focus_state": return monitor.readState();
+        case "plugin_update": return updates.status();
+        case "dismiss_plugin_update": return updates.dismiss(input?.version);
         case "focus_feedback": return monitor.feedback(input);
         case "prompts": return prompts.invoke(input);
         case "suggestion_models": return { models: await listSuggestionModels() };
@@ -173,7 +177,8 @@ prompts = new PromptBridge({
     },
 });
 monitor.start();
+updates.start(message => session.log(message, { level: "warning" }));
 // Live event observation requires eager activation, rather than a dormant manifest.
 session.on("user.message", () => { hub.invalidateConversation(); monitor.wake(); });
 session.on("assistant.message", () => { hub.invalidateConversation(); monitor.wake(); });
-session.on("session.shutdown", () => { clearInterval(suggestionSettingsTimer); draftSuggestions.dispose(); void monitor.stop(); });
+session.on("session.shutdown", () => { updates.stop(); clearInterval(suggestionSettingsTimer); draftSuggestions.dispose(); void monitor.stop(); });
