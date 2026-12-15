@@ -28,6 +28,7 @@ const actions = [], drafts = new Map(), controllers = new Map();
 let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false, readOnly = false, draftUnavailable = false;
 let sequence = 0;
 let failModels = false;
+let legacyStatistics = false;
 let updateVersion = null, dismissedUpdate = null, failUpdateDismiss = false, failUpdateRead = false;
 const updates = {
     async status() {
@@ -93,7 +94,8 @@ async function snapshot() {
             const ids = [...descendantIds(value.id, roster)], count = ids.filter(id => isIncluded(settings, id)).length;
             return { ...value, included: isIncluded(settings, value.id), checked: count === ids.length, mixed: count > 0 && count < ids.length };
         }),
-        statistics: statistics(roster, histories, assessments, {}, { child: Date.now() + 600000 }, settings),
+        statistics: { ...statistics(roster, histories, assessments, {}, { child: Date.now() + 600000 }, settings),
+            ...(legacyStatistics ? { sessionIds: undefined } : {}) },
         family: family.map(value => ({ ...value, depth: value.parentId ? 1 : 0 })),
         ranked, families, choice: ranked[0] || null,
     };
@@ -111,6 +113,9 @@ const server = createServer(async (req, res) => {
             const input = JSON.parse(body);
             if (input.choice) choice = input.choice;
             if (input.stale !== undefined) stale = input.stale;
+            if (input.workingStatus !== undefined) roster.find(item => item.id === "working").status = input.workingStatus;
+            if (input.parentName !== undefined) roster.find(item => item.id === "root").name = input.parentName;
+            if (input.legacyStatistics !== undefined) legacyStatistics = input.legacyStatistics;
             if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
             if (input.failModels !== undefined) failModels = input.failModels;
             if (input.updateVersion !== undefined) updateVersion = input.updateVersion;
@@ -130,7 +135,7 @@ const server = createServer(async (req, res) => {
         }
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
-            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "navigation.mjs", "style.css",
+            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "statistics-ui.js", "selection.mjs", "navigation.mjs", "style.css",
                 "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css", "provider/update-ui.js"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];

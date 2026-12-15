@@ -74,6 +74,11 @@ test("statistics distinguish native states and overlays without inventing review
     const now = 1000;
     let result = statistics(roster, [history], [estimate], {}, { child: 2000 }, settings, now);
     assert.deepEqual(result.all, { total: 4, working: 1, waiting: 1, review: 1, postponed: 1, idle: 1, unknown: 1 });
+    assert.deepEqual(result.sessionIds.all, { working: ["root"], waiting: ["other"], review: ["child"],
+        postponed: ["child"], idle: ["child"], unknown: ["unknown"] });
+    for (const scope of ["all", "included"]) {
+        for (const [key, ids] of Object.entries(result.sessionIds[scope])) assert.equal(ids.length, result[scope][key]);
+    }
     assert.equal(statistics(roster, [history], [estimate], { child: evidence }, {}, settings, now).all.review, 0);
     assert.equal(statistics(roster, [{ ...history, assistant: "New result" }], [estimate], {}, {}, settings, now).all.review, 0);
     settings = await store.update({ action: "include", sessionId: "child", included: false, revision: settings.revision }, roster);
@@ -82,6 +87,24 @@ test("statistics distinguish native states and overlays without inventing review
     assert.equal(result.all.review, 0);
     assert.equal(result.included.total, 3);
     assert.equal(result.included.postponed, 0);
+    assert.deepEqual(result.sessionIds.all.review, []);
+    assert.deepEqual(result.sessionIds.all.postponed, ["child"]);
+    assert.deepEqual(result.sessionIds.included.postponed, []);
+    assert.deepEqual(statistics(roster, [history], [estimate], {}, { child: now }, settings, now).sessionIds.all.postponed, []);
+});
+
+test("status lists retain overlapping native/waiting states and respect inherited scope exclusions", async t => {
+    const store = await fixture(t);
+    const roster = sessions.map(item => item.id === "root" ? { ...item, attentionKind: "input" } : item);
+    let settings = await store.reconcile(roster);
+    settings = await store.update({ action: "include", sessionId: "root", included: false, revision: settings.revision }, roster);
+    const result = statistics(roster, [], [], {}, {}, settings);
+    assert.deepEqual(result.sessionIds.all.working, ["root"]);
+    assert.deepEqual(result.sessionIds.all.waiting, ["root", "other"]);
+    assert.deepEqual(result.sessionIds.all.idle, ["child"]);
+    assert.deepEqual(result.sessionIds.included.working, []);
+    assert.deepEqual(result.sessionIds.included.waiting, ["other"]);
+    assert.deepEqual(result.sessionIds.included.idle, []);
 });
 
 test("excluded parents remain family context without becoming candidates or adding artificial context-switch cost", () => {

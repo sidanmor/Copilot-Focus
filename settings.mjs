@@ -12,22 +12,23 @@ export function statistics(sessions, histories, assessments, reviewed, snoozed, 
     const history = new Map(histories.map(item => [item.sessionId, item]));
     const estimates = new Map(assessments.map(item => [item.sessionId, item]));
     const count = items => {
-        const value = { total: items.length, working: 0, waiting: 0, review: 0, postponed: 0, idle: 0, unknown: 0 };
+        const ids = { working: [], waiting: [], review: [], postponed: [], idle: [], unknown: [] };
         for (const item of items) {
-            if (item.status === "busy") value.working++;
-            if (item.attentionKind) value.waiting++;
-            if (item.status === "idle") value.idle++;
-            if (item.status === "unknown") value.unknown++;
-            if ((snoozed[item.id] || 0) > now) value.postponed++;
+            if (item.status === "busy") ids.working.push(item.id);
+            if (item.attentionKind) ids.waiting.push(item.id);
+            if (item.status === "idle") ids.idle.push(item.id);
+            if (item.status === "unknown") ids.unknown.push(item.id);
+            if ((snoozed[item.id] || 0) > now) ids.postponed.push(item.id);
             const estimate = estimates.get(item.id);
             const evidence = evidenceFor(item, history.get(item.id));
             if (isIncluded(settings, item.id) && !item.attentionKind && item.status !== "busy" &&
                 history.get(item.id)?.assistant?.trim() && estimate?.needsAttention && estimate.confidence !== "low" &&
-                estimate.evidence === evidence && reviewed[item.id] !== evidence) value.review++;
+                estimate.evidence === evidence && reviewed[item.id] !== evidence) ids.review.push(item.id);
         }
-        return value;
+        return { counts: { total: items.length, ...Object.fromEntries(Object.entries(ids).map(([key, values]) => [key, values.length])) }, ids };
     };
-    return { all: count(sessions), included: count(sessions.filter(item => isIncluded(settings, item.id))) };
+    const all = count(sessions), included = count(sessions.filter(item => isIncluded(settings, item.id)));
+    return { all: all.counts, included: included.counts, sessionIds: { all: all.ids, included: included.ids } };
 }
 
 export class FocusSettings {

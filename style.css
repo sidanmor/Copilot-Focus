@@ -20,8 +20,18 @@ main { max-width: 1080px; margin: auto; padding: 18px 20px 24px; }
 .muted { color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
 .focus-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
 .session-statistics { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--muted); padding-top: 3px; }
-.session-statistics > span { white-space: nowrap; }
+.session-statistics > button { white-space: nowrap; padding: 2px 4px; border: 1px solid transparent; border-radius: 5px; background: none; font: inherit; color: var(--muted); }
+.session-statistics > button:hover:not(:disabled), .session-statistics > button[aria-expanded="true"] { color: var(--fg); border-color: var(--border); background: color-mix(in srgb, var(--fg) 5%, var(--bg)); }
 .session-statistics strong { color: var(--fg); font-weight: var(--font-weight-semibold, 600); margin-left: 3px; font-variant-numeric: tabular-nums; }
+.status-sessions { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.status-sessions-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status-sessions h2 { font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-small, 1.5); letter-spacing: normal; margin: 0; }
+.status-sessions > p { margin: 8px 0 0; }
+.status-session-list { list-style: none; padding: 0; margin: 8px 0 0; max-height: min(40dvh, 360px); overflow-y: auto; }
+.status-session-list:empty { display: none; }
+.status-session-list li { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.status-session-list li:last-child { border-bottom: 0; }
+.status-session-list a { font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); }
 .toolbar-options { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .counts-scope { display: flex; align-items: center; gap: 5px; color: var(--muted); }
 .toolbar-options select { color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; font: inherit; padding: 2px; }

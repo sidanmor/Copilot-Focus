@@ -55,7 +55,6 @@ export function createSettingsPanel({ request, onSaved }) {
         for (const key of ["working", "waiting", "review", "postponed", "idle", "unknown"]) {
             $(`count-${key}`).textContent = !state.stale && !state.settingsPending && counts ? counts[key] : "-";
         }
-        $("stat-unknown").hidden = !counts?.unknown;
         $("settings-summary").textContent = settings && counts ? `Settings (${state.statistics.included.total}/${state.statistics.all.total})` : "Settings";
         $("settings-roster-note").textContent = ready ? "Include in Focus. Parent checkboxes control their children." : "Waiting for a current, updated monitor.";
         $("settings-save").disabled = disabled || conflicted;

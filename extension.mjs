@@ -27,7 +27,7 @@ const desktopSources = ["list_sessions_and_chats", "get_sessions_status"];
 async function startServer() {
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all(
-        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
+        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/statistics-ui.js", "statistics-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
             .map(async ([route, file, type]) => [route, { body: await readFile(new URL(file, import.meta.url)), type }]),
     ));
     for (const file of ["settings-ui.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
