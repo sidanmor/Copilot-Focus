@@ -46,7 +46,7 @@ version 1.1.0 or later before they can show these notices.
 
 1. Open **Focus** from **Canvases**. Follow its recommendation, browse with the
    priority arrows, or select a related session. Use **Settings** to choose
-   which sessions participate. Click a status count (Working, Waiting, Review,
+   which sessions participate. Click a status count (Review, Working, Waiting,
    Postponed, Idle or Unknown) to list its sessions and open their native chats.
 2. Read the result and use its next-prompt cards. **Mark reviewed** acknowledges
    that result, not an approval; **Snooze 10m** postpones it.

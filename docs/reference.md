@@ -171,7 +171,7 @@ refresh, preserves composer and prompt-edit drafts, and updates its related
 sessions, history and suggestions. Returning to 1 follows the top recommendation
 again. Browsing never sends, marks reviewed, snoozes, or changes another view.
 
-A compact top toolbar shows clickable Working, Waiting, Review, Postponed, Idle
+A compact top toolbar shows clickable Review, Working, Waiting, Postponed, Idle
 and Unknown counts, including zeroes. Click a count to toggle a matching session
 list below the toolbar; another count switches the filter, and Close returns
 focus to its trigger. Names link to native chats. Each row shows its repository

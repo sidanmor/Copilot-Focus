@@ -48,6 +48,11 @@ try {
         const list = page.locator("#status-session-list");
         const panel = page.locator("#status-sessions");
         await page.waitForFunction(() => !document.querySelector('[data-session-status="working"]').disabled);
+        assert.equal(await page.locator("[data-session-status]").first().getAttribute("data-session-status"), "review");
+        await page.locator("#session-statistics").focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await button("review").evaluate(element => element === document.activeElement), true,
+            "Review is first in keyboard navigation as well as the displayed order");
         const card = page.locator(".prompt-card").first();
         await card.getByRole("button", { name: /Edit/ }).click();
         await card.locator("textarea").fill("Keep this prompt edit.");

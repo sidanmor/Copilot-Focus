@@ -20,9 +20,9 @@
         <section id="plugin-updates" class="plugin-updates" aria-label="Plugin updates" hidden></section>
         <section class="focus-toolbar" aria-label="Session overview">
             <div id="session-statistics" class="session-statistics" role="group" aria-label="Session statistics" tabindex="-1">
+                <button type="button" data-session-status="review" aria-controls="status-sessions" aria-expanded="false" title="AI-confirmed included work awaiting review; may also be idle or postponed" disabled>Review <strong id="count-review">-</strong></button>
                 <button type="button" data-session-status="working" aria-controls="status-sessions" aria-expanded="false" title="Agents currently running" disabled>Working <strong id="count-working">-</strong></button>
                 <button type="button" data-session-status="waiting" aria-controls="status-sessions" aria-expanded="false" title="Live input, plan, trust or error states needing attention" disabled>Waiting <strong id="count-waiting">-</strong></button>
-                <button type="button" data-session-status="review" aria-controls="status-sessions" aria-expanded="false" title="AI-confirmed included work awaiting review; may also be idle or postponed" disabled>Review <strong id="count-review">-</strong></button>
                 <button type="button" data-session-status="postponed" aria-controls="status-sessions" aria-expanded="false" title="Snoozed in Focus; may overlap other counts" disabled>Postponed <strong id="count-postponed">-</strong></button>
                 <button type="button" data-session-status="idle" aria-controls="status-sessions" aria-expanded="false" title="Native idle sessions, including any review-ready work" disabled>Idle <strong id="count-idle">-</strong></button>
                 <button type="button" id="stat-unknown" data-session-status="unknown" aria-controls="status-sessions" aria-expanded="false" title="Native status is unknown" disabled>Unknown <strong id="count-unknown">-</strong></button>
