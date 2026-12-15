@@ -217,9 +217,9 @@ try {
                 const textRoles = [
                     ["body", 14, 14 * 1.4285],
                     ["h1", 16, 24],
-                    [focus ? ".prompt-send strong" : ".card strong", 16, 24],
-                    [focus ? ".prompt-preview" : ".card .prompt", 16, 24],
-                    [focus ? ".prompt-editor textarea" : ".editor textarea", 16, 24],
+                    [focus ? ".prompt-send strong" : ".card strong", 14, 14 * 1.4285],
+                    [focus ? ".prompt-preview" : ".card .prompt", 14, 14 * 1.4285],
+                    [focus ? ".prompt-editor textarea" : ".editor textarea", 14, 14 * 1.4285],
                     [focus ? "#prompt-auto" : "#enabled", 13, 20, true],
                     [focus ? "#prompt-settings-toggle" : "#suggestion-settings-toggle", 13, 20],
                     [focus ? "#prompt-more" : "#more-ideas", 13, 20],
@@ -229,11 +229,13 @@ try {
                     [".suggestion-settings button", 14, 14 * 1.4285],
                 ];
                 if (focus) textRoles.push(
-                    [".message-content", 16, 24],
+                    [".message-content", 14, 14 * 1.4285],
                     [".message-content h3", 20, 32],
-                    [".message-content p code", 16 * .9285, 16 * .9285 * 1.5],
+                    [".message-content p code", 14 * .9285, 14 * .9285 * 1.4285],
+                    [".code-block pre", 12, 12 * 1.6667],
                     [".code-block code", 12, 12 * 1.6667],
-                    ["#message", 16, 24],
+                    ["#message", 14, 14 * 1.4285],
+                    ["#next-action", 14, 14 * 1.4285],
                     ["#selection-guidance", 14, 14 * 1.4285],
                 );
                 for (const scale of [1, 1.25, 1]) {
@@ -249,6 +251,42 @@ try {
                         if (leading !== null) assert.ok(Math.abs(actual.leading - leading * scale) < .05,
                             `${selector}: chat role line height ${leading * scale}px, got ${actual.leading}px`);
                         if (!selector.includes("code")) assert.equal(actual.family, "Arial, sans-serif");
+                    }
+                    for (const selector of ["h1", focus ? ".prompt-send strong" : ".card strong",
+                        ...(focus ? [".message-content strong", ".message-content h3"] : [])]) {
+                        assert.equal(await page.locator(selector).first().evaluate(element => getComputedStyle(element).fontWeight),
+                            "600", `${selector}: native chat semibold rather than browser-default bold`);
+                    }
+                    assert.equal(await page.locator("h1").evaluate(element => getComputedStyle(element).letterSpacing),
+                        "normal", "canvas titles use the same unmodified tracking");
+                    const textGap = await page.locator(focus ? ".prompt-send:visible" : ".card-send:visible").first().evaluate(element => {
+                        const title = element.querySelector("strong").getBoundingClientRect();
+                        const preview = element.querySelector(".prompt-preview, .prompt").getBoundingClientRect();
+                        return preview.top - title.bottom;
+                    });
+                    assert.ok(Math.abs(textGap - 14 * 1.4285 * scale / 2) < .1,
+                        `both suggestion views separate title and text by half a chat line, got ${textGap}px`);
+                    if (focus) {
+                        const paragraphGap = await page.locator(".message.assistant .message-content p").first().evaluate(element =>
+                            parseFloat(getComputedStyle(element).marginBottom));
+                        assert.ok(Math.abs(paragraphGap - 14 * 1.4285 * scale / 2) < .1,
+                            `paragraph spacing follows the chat line height, got ${paragraphGap}px`);
+                        for (const leading of [1.6667, 1.25]) {
+                            const linePitch = await page.locator(".code-block code").first().evaluate((element, leading) => {
+                                document.body.style.setProperty("--leading-code-block", String(leading));
+                                const text = element.firstChild;
+                                const range = document.createRange();
+                                range.setStart(text, 0); range.setEnd(text, 1);
+                                const firstTop = range.getBoundingClientRect().top;
+                                const second = text.textContent.indexOf("\n") + 1;
+                                if (second === 0) throw new Error("Expected a multiline code fixture.");
+                                range.setStart(text, second); range.setEnd(text, second + 1);
+                                return range.getBoundingClientRect().top - firstTop;
+                            }, leading);
+                            assert.ok(Math.abs(linePitch - 12 * scale * leading) < .1,
+                                `rendered code line pitch follows code leading, not the body strut: ${linePitch}px`);
+                        }
+                        await page.evaluate(() => document.body.style.removeProperty("--leading-code-block"));
                     }
                     assert.equal(await guidance.inputValue(), "Retain my shared settings draft.");
                     assert.equal(await edit.inputValue(), "Retain my edited prompt.");

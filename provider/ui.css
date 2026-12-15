@@ -7,7 +7,7 @@ body {
 }
 main { max-width: 620px; padding: 20px 16px; margin: auto; }
 header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-h1 { margin: 0; font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-small, 1.5); letter-spacing: -0.3px; }
+h1 { margin: 0; font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-small, 1.5); font-weight: var(--font-weight-semibold, 600); }
 .setting { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); color: var(--muted); cursor: pointer; }
 #status { margin: 14px 0 12px; color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
 #suggestions { display: grid; gap: 12px; }
@@ -23,7 +23,7 @@ h1 { margin: 0; font-size: var(--text-title-small, 1rem); line-height: var(--lea
 button { font: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 button:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
-.card-send { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; text-align: left; width: 100%; padding: 14px 14px 8px; border: 0; background: transparent; color: inherit; }
+.card-send { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5lh 12px; text-align: left; width: 100%; padding: 14px 14px 8px; border: 0; background: transparent; color: inherit; }
 .card-send:hover:not(:disabled) { background: var(--accent-muted); }
 .secondary, .primary { min-height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); color: inherit; background: transparent; }
 .secondary:hover:not(:disabled), .primary:hover:not(:disabled) { background: var(--accent-muted); }
@@ -34,11 +34,11 @@ button:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 .copy-result { margin-left: 6px; font-size: var(--text-caption, .75rem); line-height: var(--leading-caption, 1.3333); color: var(--muted); }
 .editor { padding: 14px; }
 .editor label { display: block; font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); font-weight: 600; }
-textarea { display: block; width: 100%; margin-top: 8px; padding: 10px; resize: vertical; font: inherit; font-size: var(--text-body-large, 1rem); line-height: var(--leading-body-large, 1.5); font-weight: normal; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+textarea { display: block; width: 100%; margin-top: 8px; padding: 10px; resize: vertical; font: inherit; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); font-weight: normal; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 textarea::placeholder { color: var(--muted); }
 .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.card strong { grid-column: 1; grid-row: 1; font-size: var(--text-body-large, 1rem); line-height: var(--leading-body-large, 1.5); overflow-wrap: anywhere; }
-.card .prompt { grid-column: 1 / -1; grid-row: 2; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body-large, 1rem); line-height: var(--leading-body-large, 1.5); color: var(--muted); }
+.card strong { grid-column: 1; grid-row: 1; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); font-weight: var(--font-weight-semibold, 600); overflow-wrap: anywhere; }
+.card .prompt { grid-column: 1 / -1; grid-row: 2; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); color: var(--muted); }
 .card .send { grid-column: 2; grid-row: 1; align-self: center; font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); font-weight: 500; color: var(--accent); }
 #error { padding: 12px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); font-size: var(--text-body-medium, .875rem); }
 .help { margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
