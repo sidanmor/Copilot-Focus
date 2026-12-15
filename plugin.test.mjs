@@ -89,6 +89,7 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
         assert.equal((await fetch(url)).status, 200);
         assert.equal((await fetch(new URL(asset, url))).status, 200);
     }
+    assert.equal((await fetch(new URL("statistics-ui.js", focusPanel.url))).status, 200);
     for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css"]) {
         assert.equal((await fetch(new URL(`provider/${name}`, focusPanel.url))).status, 200);
         assert.equal((await fetch(new URL(name, promptPanel.url))).status, 200);

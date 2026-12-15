@@ -128,15 +128,24 @@ refresh, preserves composer and prompt-edit drafts, and updates its related
 sessions, history and suggestions. Returning to 1 follows the top recommendation
 again. Browsing never sends, marks reviewed, snoozes, or changes another view.
 
-A compact top toolbar shows Working, Waiting, Review, Postponed and Idle counts,
-plus Unknown when needed. **Counts: All sessions / Focus sessions** changes only
-the statistics scope, not which sessions participate in recommendations.
+A compact top toolbar shows clickable Working, Waiting, Review, Postponed, Idle
+and Unknown counts, including zeroes. Click a count to toggle a matching session
+list below the toolbar; another count switches the filter, and Close returns
+focus to its trigger. Names link to native chats; nested sessions include their
+parent's name without adding non-matching parent rows. **Counts: All sessions /
+Focus sessions** changes the counts and open list together, not which sessions
+participate in recommendations. Lists refresh with the monitor without replacing
+composer or prompt-edit drafts, sending messages, snoozing or marking reviewed.
 Counts include individual nested sessions. Working/Idle reflect native activity;
 Waiting covers input, plan, trust and error attention states. Review counts
 current, unreviewed AI-confirmed included work, not every completed reply.
 Postponed means snoozed in Focus, not excluded. Review and Postponed can overlap
 native states, so counts should not be added together. Excluded sessions are not
 analyzed to guess their review status. Stale or pending-settings counts show `-`.
+Membership and counts are produced by the same predicates, so overlapping
+categories show the same session in each appropriate list. Empty lists say so.
+Stale/pending data is not shown as a current list. An older app-connected monitor
+without list membership reports that it needs a reload, not an invented result.
 
 **Settings** contains the complete accessible session tree with checkboxes.
 Parent checkboxes control their descendants; mixed parents are indeterminate.
@@ -431,6 +440,7 @@ analytics.
 
 ```powershell
 npm test
+node test-support/statistics-lists.mjs
 ```
 
 Tests use fake transports and do not send real messages or approvals. Packaging
@@ -439,6 +449,9 @@ temporary Copilot home, including preview and repeated-upgrade state preservatio
 Reload extensions after changes; `extensions_manage inspect` shows provider logs.
 The `diagnostics` canvas action reports local desktop-tool availability, leader
 ownership, and the shared source timestamp without executing desktop controls.
+The status-list browser check uses an existing Playwright installation
+(`PLAYWRIGHT_MODULE` and optionally `PLAYWRIGHT_CHROMIUM_EXECUTABLE`) and exercises
+the actual Focus renderer with synthetic sessions and no native sends.
 
 `npm run preview:test` starts a loopback browser fixture with synthetic sessions,
 an isolated temporary settings directory and fake suggestions. It has no SDK

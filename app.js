@@ -2,6 +2,7 @@ import { createPromptPanel } from "./prompts.js";
 import { createSettingsPanel } from "./settings-ui.js";
 import { renderConversation } from "./conversation.js";
 import { rankedChoices, priorityView } from "./navigation.mjs";
+import { createStatisticsPanel } from "./statistics-ui.js";
 
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
@@ -58,10 +59,12 @@ const settingsPanel = createSettingsPanel({
     request: input => api("settings", input),
     onSaved: settings => {
         minimumSettingsRevision = settings.revision;
+        statisticsPanel.render({ ...latestState, settings, settingsPending: true });
         promptPanel.setBlocked(true);
         void refresh();
     },
 });
+const statisticsPanel = createStatisticsPanel({ bindChatLink });
 
 function node(tag, className = "", text) {
     const element = document.createElement(tag);
@@ -269,6 +272,7 @@ async function applyState(next, force = false) {
     if (browsedSessionId && next.choice?.sessionId !== browsedSessionId) browsedSessionId = undefined;
     renderNavigation();
     settingsPanel.render(next);
+    statisticsPanel.render(next);
     showCalendar(next.calendar, next.errors?.calendar);
     const errors = Object.entries(next.errors || {}).filter(([source]) => source !== "calendar").map(([source, message]) => `${source}: ${message}`);
     if (next.historyReadFailures?.length) errors.push(`History coverage: ${next.historyReadFailures.length} session${next.historyReadFailures.length === 1 ? "" : "s"} could not be read. Focus ranks the available evidence; Open chat has the full conversation.`);
@@ -376,6 +380,7 @@ async function refresh() {
     $("refresh").disabled = true;
     try { await applyState(await api("focus_state")); }
     catch (error) {
+        statisticsPanel.render({ ...latestState, stale: true });
         promptPanel.setBlocked(true);
         $("monitor-status").textContent = "Connection error";
         $("source-errors").hidden = false;

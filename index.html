@@ -18,16 +18,16 @@
     </header>
     <main>
         <section class="focus-toolbar" aria-label="Session overview">
-            <div id="session-statistics" class="session-statistics" role="group" aria-label="Session statistics">
-                <span title="Agents currently running">Working <strong id="count-working">-</strong></span>
-                <span title="Live input, plan, trust or error states needing attention">Waiting <strong id="count-waiting">-</strong></span>
-                <span title="AI-confirmed included work awaiting review; may also be idle or postponed">Review <strong id="count-review">-</strong></span>
-                <span title="Snoozed in Focus; may overlap other counts">Postponed <strong id="count-postponed">-</strong></span>
-                <span title="Native idle sessions, including any review-ready work">Idle <strong id="count-idle">-</strong></span>
-                <span id="stat-unknown" title="Native status is unknown" hidden>Unknown <strong id="count-unknown">-</strong></span>
+            <div id="session-statistics" class="session-statistics" role="group" aria-label="Session statistics" tabindex="-1">
+                <button type="button" data-session-status="working" aria-controls="status-sessions" aria-expanded="false" title="Agents currently running" disabled>Working <strong id="count-working">-</strong></button>
+                <button type="button" data-session-status="waiting" aria-controls="status-sessions" aria-expanded="false" title="Live input, plan, trust or error states needing attention" disabled>Waiting <strong id="count-waiting">-</strong></button>
+                <button type="button" data-session-status="review" aria-controls="status-sessions" aria-expanded="false" title="AI-confirmed included work awaiting review; may also be idle or postponed" disabled>Review <strong id="count-review">-</strong></button>
+                <button type="button" data-session-status="postponed" aria-controls="status-sessions" aria-expanded="false" title="Snoozed in Focus; may overlap other counts" disabled>Postponed <strong id="count-postponed">-</strong></button>
+                <button type="button" data-session-status="idle" aria-controls="status-sessions" aria-expanded="false" title="Native idle sessions, including any review-ready work" disabled>Idle <strong id="count-idle">-</strong></button>
+                <button type="button" id="stat-unknown" data-session-status="unknown" aria-controls="status-sessions" aria-expanded="false" title="Native status is unknown" disabled>Unknown <strong id="count-unknown">-</strong></button>
             </div>
             <div class="toolbar-options">
-                <label class="counts-scope" title="Changes these counts only, not which sessions Focus recommends.">Counts <select id="statistics-scope" aria-label="Count sessions" disabled><option value="all">All sessions</option><option value="included">Focus sessions</option></select></label>
+                <label class="counts-scope" title="Changes these counts and their session lists, not which sessions Focus recommends.">Counts <select id="statistics-scope" aria-label="Count sessions" disabled><option value="all">All sessions</option><option value="included">Focus sessions</option></select></label>
                 <details id="focus-settings">
                     <summary id="settings-summary">Settings</summary>
                     <div class="settings-popover">
@@ -45,6 +45,15 @@
                     </div>
                 </details>
             </div>
+        </section>
+        <section id="status-sessions" class="status-sessions" aria-labelledby="status-sessions-title" hidden>
+            <div class="status-sessions-heading">
+                <h2 id="status-sessions-title">Sessions</h2>
+                <button id="status-sessions-close" class="button subtle-button" type="button" aria-label="Close session list">Close</button>
+            </div>
+            <p id="status-sessions-scope" class="muted"></p>
+            <ul id="status-session-list" class="status-session-list"></ul>
+            <p id="status-sessions-empty" class="muted" role="status" hidden></p>
         </section>
         <section class="availability" aria-label="Calendar availability">
             <nav class="priority-navigation" aria-label="Sessions in priority order">
