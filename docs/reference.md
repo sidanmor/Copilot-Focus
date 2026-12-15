@@ -28,11 +28,17 @@ outside Desktop, browser/OS appearance provides the fallback. No canvas-specific
 appearance preference is saved.
 
 Both canvases use Copilot's mirrored type ramp: chat content, suggestion text and
-editors use body-large; controls use body-ui; secondary information uses the
-small/caption roles; headings and code use their matching title/code roles.
+editors use body-medium (14px with approximately 20px leading in the observed
+Desktop chat), rather than the larger body-large role; controls use body-ui;
+secondary information uses the small/caption roles; headings and code use their
+matching title/code roles.
 Font sizes and line heights follow those tokens, including changes while a
 canvas is open. The document root keeps its normal rem base, so the shared
-tokens are not scaled down a second time in Focus.
+tokens are not scaled down a second time in Focus. Native chat body and emphasis
+were compared through Windows accessibility font metrics. Emphasis uses the
+host's semibold weight in both canvases, and paragraph/suggestion text gaps scale
+with their line height. Code blocks apply their type role to the enclosing
+`pre` as well as `code`, so inherited body leading cannot stretch code lines.
 
 `node test-support/appearance.mjs` exercises the real renderers against a synthetic
 mirror of that documented DOM contract, including already-open popovers and

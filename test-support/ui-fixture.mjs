@@ -137,7 +137,7 @@ const server = createServer(async (req, res) => {
             return json({ available: true, canSend: !readOnly, source: noCalendar ? "persisted" : "live", messages: [
                 { id: "u1", role: "user", content: "Compare **these options**, without implementation." },
                 { id: "m1", role: "assistant",
-                content: "## Requested result\n\n**Plan** with `code` and [reference](https://example.com/plan).\n\n- First option\n- Second option\n\n```js\nconst safe = '<script>not executed</script>';\n```\n\n<script>throw 'not executed'</script>\n[unsafe](javascript:alert(1))", timestamp: new Date().toISOString() }],
+                content: "## Requested result\n\n**Plan** with `code` and [reference](https://example.com/plan).\n\n- First option\n- Second option\n\n```js\nconst safe = '<script>not executed</script>';\nconsole.log(safe);\n```\n\n<script>throw 'not executed'</script>\n[unsafe](javascript:alert(1))", timestamp: new Date().toISOString() }],
                 links: [{ url: "https://example.com/plan", label: "Plan", source: "assistant" }], note: "Synthetic fixture." });
         }
         if (action === "prompts") {
