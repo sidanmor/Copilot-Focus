@@ -327,9 +327,8 @@ async function applyState(next, force = false) {
     $("reason").textContent = next.choice.reason;
     $("next-action").textContent = next.choice.nextAction;
     $("costs").textContent = `${next.choice.source} · ${next.choice.confidence} confidence · ${next.choice.effort} effort. Read ${estimatedMinutes(next.choice.readingMinutes)}, act ${estimatedMinutes(next.choice.actionMinutes)}, switch ${next.choice.switchMinutes ? estimatedMinutes(next.choice.switchMinutes) : "0 min"}.`;
-    $("window-note").hidden = next.choice.fits !== false;
-    $("window-note").textContent = next.calendar?.outsideWorkingHours ? "For your next working period."
-        : next.calendar?.inMeeting ? "For after your current event." : "Longer than your current working-time window.";
+    $("window-note").hidden = next.choice.fits !== false || !!next.calendar?.outsideWorkingHours;
+    $("window-note").textContent = next.calendar?.inMeeting ? "For after your current event." : "Longer than your current working-time window.";
     $("reviewed").hidden = next.choice.explicit;
     renderFamily();
     if (familyChanged || recommendationChanged || !next.family.some(value => value.id === selectedId)) {
