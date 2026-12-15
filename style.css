@@ -32,6 +32,9 @@ main { max-width: 1080px; margin: auto; padding: 18px 20px 24px; }
 .status-session-list li { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .status-session-list li:last-child { border-bottom: 0; }
 .status-session-list a { font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); }
+.status-session-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.status-session-title > a { flex: 1; min-width: 0; }
+.status-session-workspace { margin-left: auto; max-width: 45%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toolbar-options { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .counts-scope { display: flex; align-items: center; gap: 5px; color: var(--muted); }
 .toolbar-options select { color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; font: inherit; padding: 2px; }

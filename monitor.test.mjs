@@ -198,8 +198,8 @@ test("without any app-connected monitor a standalone canvas cannot present a cur
 test("the monitor publishes one current recommendation with its complete nested family", async () => {
     const { monitor, setItems, setRows } = fixture();
     setItems([
-        { id: "root", name: "Root", status: "idle", parentId: null },
-        { id: "child", name: "Child", status: "attention", attentionKind: "input", question: "Choose option A?", parentId: "root" },
+        { id: "root", name: "Root", status: "idle", parentId: null, workspaceName: "demo/tools" },
+        { id: "child", name: "Child", status: "attention", attentionKind: "input", question: "Choose option A?", parentId: "root", workspaceName: "Plan notes" },
         { id: "grandchild", name: "Grandchild", status: "idle", parentId: "child" },
         { id: "sibling", name: "Sibling", status: "busy", parentId: "root" },
         { id: "unrelated", name: "Unrelated", status: "idle", parentId: null },
@@ -211,6 +211,9 @@ test("the monitor publishes one current recommendation with its complete nested 
     const state = await monitor.readState();
     assert.equal(state.stale, false);
     assert.equal(state.monitoredCount, 5);
+    assert.equal(state.roster.find(item => item.id === "root").workspaceName, "demo/tools");
+    assert.equal(state.roster.find(item => item.id === "child").workspaceName, "Plan notes");
+    assert.equal(state.roster.find(item => item.id === "unrelated").workspaceName, undefined);
     assert.equal(state.choice.sessionId, "child");
     assert.equal(state.choice.explicit, true);
     assert.equal(state.choice.rootId, "root");

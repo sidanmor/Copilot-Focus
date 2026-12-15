@@ -18,9 +18,7 @@ export function createStatisticsPanel({ bindChatLink }) {
         }
         panel.hidden = !selected;
         if (!selected) return;
-        const scopeName = scope === "included" ? "Focus sessions" : "All sessions";
         $("status-sessions-title").textContent = `${labels[selected]} sessions (${current ? counts[selected] : "-"})`;
-        $("status-sessions-scope").textContent = scopeName;
         const ids = state.statistics?.sessionIds?.[scope]?.[selected];
         const byId = new Map((state.roster || []).map(item => [item.id, item]));
         const sessions = Array.isArray(ids) ? ids.map(id => byId.get(id)) : undefined;
@@ -29,7 +27,7 @@ export function createStatisticsPanel({ bindChatLink }) {
             : !counts ? "Waiting for current session data."
             : !Array.isArray(ids) ? "Session lists need an updated monitor. Reload extensions in an app-connected session or restart Copilot."
             : sessions.some(item => !item) || ids.length !== counts[selected] ? "Session list is updating. Waiting for the current roster."
-            : !sessions.length ? `No ${labels[selected].toLowerCase()} sessions in ${scopeName}.` : "";
+            : !sessions.length ? `No ${labels[selected].toLowerCase()} sessions.` : "";
         const visible = message ? [] : sessions;
         const key = JSON.stringify([selected, scope, message, visible.map(item => [item, byId.get(item.parentId)?.name])]);
         if (key === renderedKey) return;
@@ -40,11 +38,21 @@ export function createStatisticsPanel({ bindChatLink }) {
         $("status-sessions-empty").hidden = !message;
         for (const item of visible) {
             const row = document.createElement("li");
+            const title = document.createElement("div");
+            title.className = "status-session-title";
             const link = document.createElement("a");
             link.textContent = item.name || "Session";
             link.dataset.sessionId = item.id;
             bindChatLink(link, item);
-            row.append(link);
+            title.append(link);
+            if (item.workspaceName) {
+                const workspace = document.createElement("span");
+                workspace.className = "status-session-workspace muted";
+                workspace.textContent = item.workspaceName;
+                workspace.title = item.workspaceName;
+                title.append(workspace);
+            }
+            row.append(title);
             const parent = byId.get(item.parentId);
             if (parent) {
                 const context = document.createElement("span");

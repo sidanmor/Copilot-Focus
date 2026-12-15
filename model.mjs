@@ -25,10 +25,13 @@ export function normalizeSessions(items, statuses, currentId) {
         }
         const live = statusById.get(item.id);
         const attention = !!(live?.awaiting_user_input || live?.awaiting_plan_approval || live?.repository_trust || live?.last_error);
+        const workspaceName = [item.project_repo, item.project_name].find(value => typeof value === "string" && value.trim())?.trim()
+            || (item.type === "session" && typeof item.path === "string"
+                ? item.path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || undefined : undefined);
         return {
             id: item.id, name: live?.name || item.name || item.title || "Untitled session",
             appUrl: item.app_url, kind: item.type, project: item.project_name || "Chat",
-            repo: item.project_repo, myCopilot: item.is_my_copilot === true,
+            repo: item.project_repo, workspaceName, myCopilot: item.is_my_copilot === true,
             current: item.id === currentId,
             status: attention ? "attention" : live?.activity?.status || "unknown",
             mode: live?.mode || "unknown",

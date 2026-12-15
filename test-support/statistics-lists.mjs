@@ -24,6 +24,19 @@ try {
         const response = await fetch(new URL("/fixture", fixture.url), { method: "POST", body: JSON.stringify(value) });
         assert.equal(response.status, 200);
     };
+    const assertRightAligned = async row => {
+        const bounds = await row.evaluate(element => {
+            const title = element.querySelector(".status-session-title").getBoundingClientRect();
+            const name = element.querySelector("a").getBoundingClientRect();
+            const label = element.querySelector(".status-session-workspace").getBoundingClientRect();
+            return { rightGap: title.right - label.right, gap: label.left - name.right,
+                topGap: Math.abs(name.top - label.top), overflowing: element.scrollWidth > element.clientWidth };
+        });
+        assert.ok(Math.abs(bounds.rightGap) < 1, "workspace label aligns to the row's right edge");
+        assert.ok(bounds.gap >= 11, "workspace stays to the right of the session name");
+        assert.ok(bounds.topGap <= 4, "workspace stays on the session name's first line");
+        assert.equal(bounds.overflowing, false, "long names and labels fit the row");
+    };
     browser = await chromium.launch({ headless: true,
         ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
     for (const width of [900, 320]) {
@@ -44,14 +57,26 @@ try {
             working: ["Build running"], waiting: ["Quick decision"], review: ["Release planning", "Nested implementation"],
             postponed: ["Nested implementation"], idle: ["Release planning", "Nested implementation"], unknown: [],
         };
+        const workspaces = { "Build running": "demo/build-tools", "Release planning": "demo/release-tools",
+            "Nested implementation": "Plan notes" };
         for (const [key, names] of Object.entries(cases)) {
             await button(key).click();
             assert.equal(await button(key).getAttribute("aria-expanded"), "true");
             assert.equal(await page.locator(`#count-${key}`).textContent(), String(names.length));
             assert.deepEqual(await list.locator("a").allTextContents(), names);
-            assert.equal(await page.locator("#status-sessions-scope").textContent(), "All sessions");
+            assert.equal(await panel.locator("#status-sessions-scope").count(), 0, "scope is not repeated in the list");
+            assert.equal(await panel.getByText("All sessions", { exact: true }).count(), 0);
             assert.equal(await page.locator('#session-statistics [aria-expanded="true"]').count(), 1);
             for (const anchor of await list.locator("a").all()) assert.match(await anchor.getAttribute("href"), /^ghapp:\/\/sessions\//);
+            for (const row of await list.locator("li").all()) {
+                const name = await row.locator("a").textContent();
+                const workspace = row.locator(".status-session-workspace");
+                if (workspaces[name]) {
+                    assert.equal(await workspace.textContent(), workspaces[name]);
+                    assert.equal(await workspace.getAttribute("title"), workspaces[name]);
+                    await assertRightAligned(row);
+                } else assert.equal(await workspace.count(), 0, "no placeholder is shown without repository/folder metadata");
+            }
             if (key === "postponed") {
                 assert.match(await list.textContent(), /Nested under Release planning/);
                 await configure({ parentName: "Renamed parent" });
@@ -78,6 +103,20 @@ try {
         assert.equal(await list.getByRole("link", { name: "Quick decision" }).evaluate(element => element === document.activeElement),
             true, "ordinary monitor refresh preserves list keyboard focus");
         await button("working").click();
+        await list.getByRole("link", { name: "Build running" }).focus();
+        const longWorkspace = `example-organization/${"long-repository-name-".repeat(10)}`;
+        await configure({ workspaceName: longWorkspace });
+        await list.getByText(longWorkspace, { exact: true }).waitFor();
+        await assertRightAligned(list.locator("li"));
+        assert.equal(await list.getByRole("link", { name: "Build running" }).evaluate(element => element === document.activeElement),
+            true, "metadata refresh preserves link focus");
+        const clipped = await list.locator(".status-session-workspace").evaluate(element => element.scrollWidth > element.clientWidth);
+        assert.equal(clipped, true, "long labels truncate while their full value remains in the tooltip");
+        await configure({ workspaceName: null });
+        await page.waitForFunction(() => !document.querySelector("#status-session-list .status-session-workspace"));
+        assert.deepEqual(await list.locator("a").allTextContents(), ["Build running"]);
+        await configure({ workspaceName: "demo/build-tools" });
+        await list.getByText("demo/build-tools", { exact: true }).waitFor();
         await page.locator("#settings-summary").click();
         await page.locator('#session-options input[data-id="working"]').uncheck();
         await page.waitForFunction(() => !document.getElementById("statistics-scope").disabled);
@@ -86,8 +125,8 @@ try {
         await page.locator("#statistics-scope").selectOption("included");
         await page.waitForFunction(() => document.getElementById("count-working").textContent === "0");
         assert.deepEqual(await list.locator("a").allTextContents(), []);
-        assert.equal(await page.locator("#status-sessions-scope").textContent(), "Focus sessions");
-        assert.match(await page.locator("#status-sessions-empty").textContent(), /No working sessions in Focus sessions/);
+        assert.equal(await panel.getByText("Focus sessions", { exact: true }).count(), 0);
+        assert.equal(await page.locator("#status-sessions-empty").textContent(), "No working sessions.");
         await page.locator("#statistics-scope").selectOption("all");
         await page.waitForFunction(() => document.getElementById("count-working").textContent === "1");
         await button("unknown").click();
@@ -114,7 +153,7 @@ try {
         await page.locator("#settings-summary").click();
         await page.locator('#session-options input[data-id="working"]').check();
         await page.waitForFunction(() => !document.getElementById("statistics-scope").disabled);
-        console.log(`Focus ${width}px: six matching status lists, overlays, scope, live refresh, zero/stale/legacy states, keyboard focus and retained drafts passed`);
+        console.log(`Focus ${width}px: right-aligned repository/folder labels, optional/long/live metadata, compact scope, status lists and retained drafts passed`);
         await page.close();
     }
 } finally {

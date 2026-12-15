@@ -20,6 +20,23 @@ test("roster preserves app links, unknown activity, attention, and current-sessi
     assert.equal(result.find(item => item.id === "waiting").status, "attention");
     assert.throws(() => normalizeSessions([{ id: "x", app_url: "javascript:alert(1)" }], { sessions: [] }, "x"));
 });
+test("workspace names prefer real repository metadata, then folder names, never internal chat directories", () => {
+    const cases = [
+        [{ project_repo: " acme/widget ", project_name: "Workspace alias", path: "C:\\Work\\worktree-slug" }, "acme/widget"],
+        [{ project_name: "Design notes", path: "C:\\Work\\notes" }, "Design notes"],
+        [{ project_repo: " ", project_name: "", path: "C:\\Work\\Folder with spaces\\" }, "Folder with spaces"],
+        [{ path: "/work/design-notes/" }, "design-notes"],
+        [{ project_repo: {}, project_name: "Reports" }, "Reports"],
+        [{ project_name: "Chat" }, "Chat"],
+        [{ type: "chat", path: "C:\\Internal\\chats\\session-slug" }, undefined],
+        [{}, undefined],
+    ];
+    for (const [metadata, expected] of cases) {
+        const [item] = normalizeSessions([{ id: "one", app_url: "ghapp://sessions/one", type: "session", ...metadata }],
+            { sessions: [] }, "current");
+        assert.equal(item.workspaceName, expected, JSON.stringify(metadata));
+    }
+});
 test("transcript excludes tools and subagents, and extracts distinct safe markdown URLs", () => {
     const events = [
         { id: "1", type: "user.message", data: { content: "[Docs](https://example.com/a_(b)) and https://example.com/a_(b)." } },

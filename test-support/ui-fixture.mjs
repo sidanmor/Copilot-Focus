@@ -18,10 +18,10 @@ const models = async () => {
     return [{ id: "fixture-model", name: "Fixture model" }];
 };
 const roster = [
-    { id: "root", name: "Release planning", parentId: null, status: "idle", appUrl: "ghapp://sessions/root" },
-    { id: "child", name: "Nested implementation", parentId: "root", status: "idle", appUrl: "ghapp://sessions/child" },
+    { id: "root", name: "Release planning", parentId: null, status: "idle", appUrl: "ghapp://sessions/root", workspaceName: "demo/release-tools" },
+    { id: "child", name: "Nested implementation", parentId: "root", status: "idle", appUrl: "ghapp://sessions/child", workspaceName: "Plan notes" },
     { id: "other", name: "Quick decision", parentId: null, status: "attention", attentionKind: "input", appUrl: "ghapp://sessions/other" },
-    { id: "working", name: "Build running", parentId: null, status: "busy", appUrl: "ghapp://sessions/working" },
+    { id: "working", name: "Build running", parentId: null, status: "busy", appUrl: "ghapp://sessions/working", workspaceName: "demo/build-tools" },
 ];
 await store.reconcile(roster);
 const actions = [], drafts = new Map(), controllers = new Map();
@@ -115,6 +115,7 @@ const server = createServer(async (req, res) => {
             if (input.stale !== undefined) stale = input.stale;
             if (input.workingStatus !== undefined) roster.find(item => item.id === "working").status = input.workingStatus;
             if (input.parentName !== undefined) roster.find(item => item.id === "root").name = input.parentName;
+            if (input.workspaceName !== undefined) roster.find(item => item.id === "working").workspaceName = input.workspaceName;
             if (input.legacyStatistics !== undefined) legacyStatistics = input.legacyStatistics;
             if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
             if (input.failModels !== undefined) failModels = input.failModels;

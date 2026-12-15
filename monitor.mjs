@@ -497,10 +497,10 @@ export class FocusMonitor {
             historyReadFailures: this.historyFailures || [],
             rankingMode: this.calendar.known ? "calendar" : "no_calendar",
             settings: this.settings,
-            roster: selectionTree(this.sessions).map(({ id, name, parentId, status, attentionKind, appUrl, depth }) => {
+            roster: selectionTree(this.sessions).map(({ id, name, parentId, status, attentionKind, appUrl, depth, workspaceName }) => {
                 const descendants = [...descendantIds(id, this.sessions)];
                 const checked = descendants.filter(value => isIncluded(this.settings, value)).length;
-                return { id, name, parentId, status, attentionKind, appUrl, depth,
+                return { id, name, parentId, status, attentionKind, appUrl, depth, workspaceName,
                     included: isIncluded(this.settings, id), checked: checked === descendants.length,
                     mixed: checked > 0 && checked < descendants.length };
             }),
