@@ -27,12 +27,21 @@ retain the host's colors. Missing tokens use matching light/dark fallbacks;
 outside Desktop, browser/OS appearance provides the fallback. No canvas-specific
 appearance preference is saved.
 
+Both canvases use Copilot's mirrored type ramp: chat content, suggestion text and
+editors use body-large; controls use body-ui; secondary information uses the
+small/caption roles; headings and code use their matching title/code roles.
+Font sizes and line heights follow those tokens, including changes while a
+canvas is open. The document root keeps its normal rem base, so the shared
+tokens are not scaled down a second time in Focus.
+
 `node test-support/appearance.mjs` exercises the real renderers against a synthetic
 mirror of that documented DOM contract, including already-open popovers and
 opposite OS/app modes. Like the layout check, it uses an existing Playwright
 installation (`PLAYWRIGHT_MODULE` and optionally `PLAYWRIGHT_CHROMIUM_EXECUTABLE`).
 It uses the unchanged production security policy and covers same-tone external
 theme changes. It does not change the user's actual Desktop appearance setting.
+It also checks chat typography and retained drafts at the normal and enlarged
+type scales in both wide and narrow canvases.
 
 ## Install
 

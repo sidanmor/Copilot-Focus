@@ -14,11 +14,24 @@ const tokens = {
     bg: "--background-color-default", fg: "--text-color-default", muted: "--text-color-muted",
     border: "--border-color-default", accent: "--true-color-blue", error: "--true-color-red",
 };
-function hostDefaults(mode, partial = false, theme = themes[mode]) {
+// Type ramp captured from the actual Desktop theme, including rem and em values.
+function typographyDefaults(scale = 1) {
+    const roles = {
+        "body-large": [1, 1.5], "body-medium": [.875, 1.4285], "body-small": [.75, 1.6666],
+        "body-ui": [.8125, "1.25rem"], caption: [.75, 1.3333], badge: [.6875, "1.25rem"],
+        "title-large": [2, 1.5], "title-medium": [1.25, 1.6], "title-small": [1, 1.5],
+        "code-block": [.75, 1.6667],
+    };
+    return Object.entries(roles).map(([role, [size, leading]]) =>
+        `--text-${role}: ${size * scale}rem; --leading-${role}: ${typeof leading === "number" ? leading : `${parseFloat(leading) * scale}rem`};`)
+        .join(" ") + " --text-code-inline: .9285em; --font-sans: Arial, sans-serif; --font-mono: monospace;";
+}
+function hostDefaults(mode, partial = false, theme = themes[mode], typeScale = 1) {
     return `:where(:root, body) { ${Object.entries(theme)
         .filter(([key]) => !partial || key === "bg" || key === "fg")
         .map(([key, value]) => `${tokens[key]}: ${value};`).join(" ")}
         ${partial ? "" : `--color-focus-outline: ${theme.accent}; --true-color-blue: #0969da; --true-color-blue-muted: #ddf4ff;`}
+        ${typographyDefaults(typeScale)}
     }`;
 }
 const rgb = hex => `rgb(${hex.slice(1).match(/../g).map(value => parseInt(value, 16)).join(", ")})`;
@@ -79,6 +92,8 @@ try {
                 assert.equal(await page.evaluate(() => window.inlineThemeScriptRan), undefined, "inline scripts remain blocked");
                 assert.equal(await page.evaluate(() => !!document.getElementById("fixture-host-theme").sheet), true,
                     "host inline stylesheet is admitted by unchanged production CSP");
+                assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "16px",
+                    "canvas does not shrink the rem base used by the app type ramp");
                 await card.getByRole("button", { name: /Edit/ }).click();
                 const edit = card.locator("textarea");
                 await edit.fill("Retain my edited prompt.");
@@ -199,6 +214,52 @@ try {
                 await page.evaluate(() => {
                     for (const element of [document.documentElement, document.body]) element.removeAttribute("data-theme-tone");
                 });
+                const textRoles = [
+                    ["body", 14, 14 * 1.4285],
+                    ["h1", 16, 24],
+                    [focus ? ".prompt-send strong" : ".card strong", 16, 24],
+                    [focus ? ".prompt-preview" : ".card .prompt", 16, 24],
+                    [focus ? ".prompt-editor textarea" : ".editor textarea", 16, 24],
+                    [focus ? "#prompt-auto" : "#enabled", 13, 20, true],
+                    [focus ? "#prompt-settings-toggle" : "#suggestion-settings-toggle", 13, 20],
+                    [focus ? "#prompt-more" : "#more-ideas", 13, 20],
+                    [focus ? "#prompt-settings" : "#suggestion-settings", 14, 14 * 1.4285],
+                    [".suggestion-settings textarea", 14, 14 * 1.4285],
+                    [".suggestion-settings select", 14, null],
+                    [".suggestion-settings button", 14, 14 * 1.4285],
+                ];
+                if (focus) textRoles.push(
+                    [".message-content", 16, 24],
+                    [".message-content h3", 20, 32],
+                    [".message-content p code", 16 * .9285, 16 * .9285 * 1.5],
+                    [".code-block code", 12, 12 * 1.6667],
+                    ["#message", 16, 24],
+                    ["#selection-guidance", 14, 14 * 1.4285],
+                );
+                for (const scale of [1, 1.25, 1]) {
+                    await page.evaluate(css => { document.getElementById("fixture-host-theme").textContent = css; },
+                        hostDefaults("dark", false, themes.dark, scale));
+                    for (const [selector, size, leading, parent] of textRoles) {
+                        const actual = await page.locator(selector).first().evaluate((element, parent) => {
+                            const style = getComputedStyle(parent ? element.parentElement : element);
+                            return { size: parseFloat(style.fontSize), leading: parseFloat(style.lineHeight), family: style.fontFamily };
+                        }, parent);
+                        assert.ok(Math.abs(actual.size - size * scale) < .05,
+                            `${selector}: chat role size ${size * scale}px, got ${actual.size}px`);
+                        if (leading !== null) assert.ok(Math.abs(actual.leading - leading * scale) < .05,
+                            `${selector}: chat role line height ${leading * scale}px, got ${actual.leading}px`);
+                        if (!selector.includes("code")) assert.equal(actual.family, "Arial, sans-serif");
+                    }
+                    assert.equal(await guidance.inputValue(), "Retain my shared settings draft.");
+                    assert.equal(await edit.inputValue(), "Retain my edited prompt.");
+                    assert.equal(await page.evaluate(() => window.appearanceDocument), documentIdentity, "type scale changes without reloading");
+                    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+                        "larger chat type does not cause horizontal overflow");
+                    await page.waitForFunction(() => {
+                        const box = document.querySelector(":popover-open").getBoundingClientRect();
+                        return box.x >= 14 && box.right <= innerWidth - 14 && box.y >= 14 && box.bottom <= innerHeight - 14;
+                    });
+                }
                 await deliver("dark", true);
                 assert.equal((await styles("body")).bg, rgb(themes.dark.bg), "partial theme keeps supplied background");
                 assert.equal((await styles(".suggestion-settings textarea")).border, rgb("#30363d"), "missing token uses matching dark fallback");
@@ -226,7 +287,7 @@ try {
                 assert.deepEqual(finalState.suggestionSettings, original.suggestionSettings, "no persisted theme/settings writes");
                 assert.deepEqual(finalState.suggestions, original.suggestions, "no regeneration or card loss");
                 assert.deepEqual(errors, []);
-                console.log(`${focus ? "Focus" : "Next prompts"} ${width}px, initial host ${initialMode}: live light/dark/light, open popover, drafts, controls, fallbacks and system contract passed`);
+                console.log(`${focus ? "Focus" : "Next prompts"} ${width}px, initial host ${initialMode}: appearance, chat typography at 100%/125%, open popover, retained drafts and fallbacks passed`);
                 await page.close();
             }
         }
