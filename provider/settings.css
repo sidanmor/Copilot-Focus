@@ -41,3 +41,13 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); out
 .suggestion-settings button:disabled { opacity: .5; cursor: not-allowed; }
 .suggestion-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .suggestion-settings .save-status, .suggestion-settings .model-status { overflow-wrap: anywhere; }
+.plugin-updates { margin-bottom: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); }
+.plugin-updates strong { font-weight: var(--font-weight-semibold, 600); }
+.plugin-updates p { margin: 8px 0; }
+.plugin-updates p:empty { display: none; }
+.plugin-updates code { display: block; font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: var(--text-code-inline, .9285em); white-space: pre-wrap; user-select: text; }
+.plugin-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.plugin-update-actions a { color: var(--fg); text-decoration: underline; }
+.plugin-update-actions button { padding: 4px 8px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); cursor: pointer; }
+.plugin-update-actions button:hover:not(:disabled) { background: var(--accent-muted); }
+.plugin-updates .plugin-update-error { color: var(--error); }

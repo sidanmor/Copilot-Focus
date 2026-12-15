@@ -28,6 +28,23 @@ const actions = [], drafts = new Map(), controllers = new Map();
 let choice = "root", stale = false, failPrompts = false, blockConversation = false, noCalendar = false, outsideHours = false, hoursMissing = false, draftPrompts = false, readOnly = false, draftUnavailable = false;
 let sequence = 0;
 let failModels = false;
+let updateVersion = null, dismissedUpdate = null, failUpdateDismiss = false, failUpdateRead = false;
+const updates = {
+    async status() {
+        if (failUpdateRead) throw new Error("Synthetic update state unavailable.");
+        return { installedVersion: "1.1.0", error: null,
+            update: updateVersion && updateVersion !== dismissedUpdate ? {
+                version: updateVersion, url: `https://github.com/sidanmor/Copilot-Focus/releases/tag/v${updateVersion}`,
+                command: "copilot plugin update focus@sidanmor-focus",
+            } : null };
+    },
+    async dismiss(version) {
+        if (failUpdateDismiss) throw new Error("Synthetic update dismissal unavailable.");
+        if (version !== updateVersion) throw new Error("Stale update version.");
+        dismissedUpdate = version;
+        return this.status();
+    },
+};
 const providerId = "11111111-1111-4111-8111-111111111111";
 for (const item of roster) {
     const controller = new SuggestionController({
@@ -46,7 +63,7 @@ for (const item of roster) {
     await controller.complete();
     controllers.set(item.id, controller);
 }
-const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models });
+const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models, updates });
 const histories = roster.map(item => ({ sessionId: item.id, user: "Prepare this for review.", assistant: "Here is the requested deliverable.", timestamp: new Date().toISOString() }));
 const assessments = roster.map(item => ({ sessionId: item.id, needsAttention: true, confidence: "high",
     evidence: evidenceFor(item, histories.find(row => row.sessionId === item.id)) }));
@@ -96,6 +113,10 @@ const server = createServer(async (req, res) => {
             if (input.stale !== undefined) stale = input.stale;
             if (input.failPrompts !== undefined) failPrompts = input.failPrompts;
             if (input.failModels !== undefined) failModels = input.failModels;
+            if (input.updateVersion !== undefined) updateVersion = input.updateVersion;
+            if (input.resetUpdateDismissal) dismissedUpdate = null;
+            if (input.failUpdateDismiss !== undefined) failUpdateDismiss = input.failUpdateDismiss;
+            if (input.failUpdateRead !== undefined) failUpdateRead = input.failUpdateRead;
             if (input.blockConversation !== undefined) blockConversation = input.blockConversation;
             if (input.noCalendar !== undefined) noCalendar = input.noCalendar;
             if (input.outsideHours !== undefined) outsideHours = input.outsideHours;
@@ -110,7 +131,7 @@ const server = createServer(async (req, res) => {
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
             if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "selection.mjs", "navigation.mjs", "style.css",
-                "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css"].includes(file)) return json({ error: "Not found" }, 404);
+                "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css", "provider/update-ui.js"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
             res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": canvasContentSecurityPolicy });
@@ -118,6 +139,8 @@ const server = createServer(async (req, res) => {
         }
         let body = ""; for await (const chunk of req) body += chunk;
         const { action, input = {} } = JSON.parse(body);
+        if (action === "plugin_update") return json(await updates.status());
+        if (action === "dismiss_plugin_update") return json(await updates.dismiss(input.version));
         if (action === "focus_state") return json(await snapshot());
         if (action === "suggestion_models") return json({ models: await models() });
         if (action === "suggestion_settings") {

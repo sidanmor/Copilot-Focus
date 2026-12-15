@@ -3,6 +3,7 @@ import { SuggestionController, readConversationEvents } from "./suggestions.mjs"
 import { generateSuggestions } from "./generate.mjs";
 import { startSuggestionServer } from "./server.mjs";
 import { SuggestionSettings } from "./preferences.mjs";
+import { PluginUpdates } from "./updates.mjs";
 
 const canvasId = "next-prompt-suggestions";
 const instanceId = "next-prompts-panel";
@@ -11,6 +12,7 @@ let provider;
 let autoOpen = true;
 let opened = false;
 const settings = new SuggestionSettings();
+const updates = new PluginUpdates();
 let settingsTimer;
 
 async function openPanel(session) {
@@ -42,7 +44,8 @@ function initializeController(session) {
         },
     });
     // Both canvases use this provider, including retained panels reopened during join.
-    provider = startSuggestionServer({ controller, advertise: true, settings });
+    provider = startSuggestionServer({ controller, advertise: true, settings, updates });
+    updates.start(message => session.log(message, { level: "warning" }));
     settingsTimer = setInterval(() => {
         void controller.syncSettings().catch(error =>
             session.log(`Suggestion settings unavailable: ${error.message}`, { level: "error" }));
@@ -118,6 +121,7 @@ for (const type of ["user.message", "assistant.turn_start", "assistant.message",
     });
 }
 session.on("session.shutdown", () => {
+    updates.stop();
     clearInterval(settingsTimer);
     controller.dispose();
     void provider.then(value => value.close()).catch(error =>

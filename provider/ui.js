@@ -1,4 +1,5 @@
 import { createSuggestionSettingsPanel } from "./settings-ui.js";
+import { createUpdateBanner } from "./update-ui.js";
 
 const token = new URL(location.href).searchParams.get("token");
 const status = document.querySelector("#status");
@@ -36,6 +37,11 @@ async function request(path, body) {
     if (!response.ok) throw Object.assign(new Error(data.error || `Request failed (${response.status}).`), { code: data.code });
     return data;
 }
+createUpdateBanner({
+    container: document.querySelector("#plugin-updates"),
+    read: () => request("/api/update"),
+    dismiss: version => request("/api/update/dismiss", { version }),
+});
 
 function showError(message) {
     error.textContent = message;

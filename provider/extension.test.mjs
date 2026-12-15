@@ -15,6 +15,14 @@ for (const [retained, autoOpen] of [[false, true], [true, true], [false, false]]
         const home = await mkdtemp(join(tmpdir(), "focus-extension-"));
         const previousHome = process.env.COPILOT_HOME;
         process.env.COPILOT_HOME = home;
+        const originalFetch = globalThis.fetch;
+        t.mock.method(globalThis, "fetch", (url, options) => {
+            if (String(url) === "https://api.github.com/repos/sidanmor/Copilot-Focus/releases/latest") {
+                return Promise.resolve(new Response(null, { status: 404 }));
+            }
+            assert.equal(new URL(url).hostname, "127.0.0.1", "tests must not make external requests");
+            return originalFetch(url, options);
+        });
         if (!autoOpen) {
             const store = new SuggestionSettings();
             await store.update({ ...await store.read(), openAutomatically: false });

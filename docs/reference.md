@@ -49,6 +49,43 @@ theme changes. It does not change the user's actual Desktop appearance setting.
 It also checks chat typography and retained drafts at the normal and enlarged
 type scales in both wide and narrow canvases.
 
+## Update notifications and releases
+
+The Focus and next-prompt providers start the same non-blocking release checker.
+A shared, atomic local reservation limits requests across loaded sessions to one
+attempt per 24 hours, including failed attempts. Long-lived providers check the
+local deadline hourly. Neither canvas opening, ranking, suggestion generation nor
+prompt submission waits for GitHub. Both canvases poll local update state every
+five seconds; version-specific dismissals are shared and survive restarts.
+
+The checker makes an unauthenticated HTTPS GET to
+`https://api.github.com/repos/sidanmor/Copilot-Focus/releases/latest`, with a
+five-second timeout, no redirects and a bounded response. It fetches release
+metadata only: no prompts, history, settings, session IDs or credentials are
+sent. GitHub receives the normal request IP/HTTP metadata and plugin version
+in the User-Agent. Release notes open on GitHub only when clicked. The canvases
+do not make external requests themselves or download/execute updates.
+
+Only stable SemVer releases newer than the running plugin version are offered;
+drafts, prereleases, malformed tags and downgrades are not offered. A repository
+without releases (HTTP 404) is normal. Failures are logged and surfaced separately
+from normal canvas errors, without disabling cards; a previously known release
+is retained. Corrupt local state is reported, not silently reset.
+
+The banner includes `copilot plugin update focus@sidanmor-focus` and a reminder
+to reload extensions in existing sessions or restart Desktop. Old installations
+must update once to 1.1.0 or later to acquire the checker. GitHub **Watch → Custom
+→ Releases** remains the announcement channel for those installations.
+
+Before publishing a release, update `plugin.json`, both version fields in
+`.github/plugin/marketplace.json`, and `pluginVersion` in `provider/updates.mjs`
+together. The runtime constant also supports legacy installs that copy the
+provider without a plugin manifest; packaging tests enforce alignment.
+Run `npm test` and the browser update-notification check, merge the intended
+commit to main, then publish a stable GitHub Release tagged `v<version>` with
+release notes for that commit. Merely pushing main does not announce a release.
+No release is published by the plugin.
+
 ## Install
 
 Requires Copilot Desktop with canvas extensions, a signed-in Copilot CLI available
@@ -433,10 +470,15 @@ durable settings store. Reload clears that transient state and may regenerate
 cards from completed history. There are no remote fonts/assets or third-party
 analytics.
 
+Update metadata, the last-attempt timestamp, failure status and the dismissed
+version live in `$COPILOT_HOME/extension-data/focus/updates/state.json` (default
+`~/.copilot`). This is shared local plugin state, not conversation data.
+
 ## Validation
 
 ```powershell
 npm test
+node test-support/update-notifications.mjs
 ```
 
 Tests use fake transports and do not send real messages or approvals. Packaging
@@ -445,6 +487,9 @@ temporary Copilot home, including preview and repeated-upgrade state preservatio
 Reload extensions after changes; `extensions_manage inspect` shows provider logs.
 The `diagnostics` canvas action reports local desktop-tool availability, leader
 ownership, and the shared source timestamp without executing desktop controls.
+The browser update-notification check uses an existing Playwright installation
+(`PLAYWRIGHT_MODULE` and optionally `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). It runs
+both actual renderers with synthetic releases, no GitHub traffic or native sends.
 
 `npm run preview:test` starts a loopback browser fixture with synthetic sessions,
 an isolated temporary settings directory and fake suggestions. It has no SDK

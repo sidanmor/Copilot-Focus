@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { readProvider } from "./provider/registry.mjs";
+import { pluginVersion } from "./provider/updates.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
@@ -28,10 +29,21 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
     const marketplace = JSON.parse(await readFile(join(source, ".github", "plugin", "marketplace.json"), "utf8"));
     assert.equal(marketplace.plugins[0].name, manifest.name);
     assert.equal(marketplace.plugins[0].source, "./");
+    assert.equal(manifest.version, pluginVersion);
+    assert.equal(marketplace.plugins[0].version, pluginVersion);
+    assert.equal(marketplace.metadata.version, pluginVersion);
     const extensions = join(source, manifest.extensions);
     assert.deepEqual((await readdir(extensions)).sort(), ["focus-arcade", "next-prompt-suggestions"]);
     const previousHome = process.env.COPILOT_HOME;
     process.env.COPILOT_HOME = join(directory, "home");
+    const originalFetch = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", (url, options) => {
+        if (String(url) === "https://api.github.com/repos/sidanmor/Copilot-Focus/releases/latest") {
+            return Promise.resolve(Response.json({ tag_name: "v9.0.0", draft: false, prerelease: false }));
+        }
+        assert.equal(new URL(url).hostname, "127.0.0.1", "tests must not make external requests");
+        return originalFetch(url, options);
+    });
     const definitions = [], shutdown = [], notices = [];
     const session = {
         sessionId: "isolated-plugin-session",
@@ -89,20 +101,34 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
         assert.equal((await fetch(url)).status, 200);
         assert.equal((await fetch(new URL(asset, url))).status, 200);
     }
-    for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css"]) {
+    for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
         assert.equal((await fetch(new URL(`provider/${name}`, focusPanel.url))).status, 200);
         assert.equal((await fetch(new URL(name, promptPanel.url))).status, 200);
     }
     const focusUrl = new URL(focusPanel.url), promptUrl = new URL(promptPanel.url);
-    const focusSettingsRequest = async input => {
+    const focusRequest = async (action, input) => {
         const response = await fetch(new URL("/api", focusUrl), {
             method: "POST", headers: { "Content-Type": "application/json", Origin: focusUrl.origin,
                 "x-focus-token": focusUrl.hash.slice(1) },
-            body: JSON.stringify({ action: "suggestion_settings", input }),
+            body: JSON.stringify({ action, input }),
         });
         assert.equal(response.status, 200);
         return response.json();
     };
+    const focusSettingsRequest = input => focusRequest("suggestion_settings", input);
+    const updateDeadline = Date.now() + 2000;
+    while (!(await focusRequest("plugin_update", {})).update) {
+        assert.ok(Date.now() < updateDeadline, "background release check completes without blocking canvas opening");
+        await delay(10);
+    }
+    const updateResponse = await fetch(new URL("/api/update", promptUrl), {
+        headers: { "x-suggestions-token": promptUrl.searchParams.get("token") },
+    });
+    assert.equal((await updateResponse.json()).update.version, "9.0.0");
+    assert.equal((await focusRequest("dismiss_plugin_update", { version: "9.0.0" })).update, null);
+    assert.equal((await (await fetch(new URL("/api/update", promptUrl), {
+        headers: { "x-suggestions-token": promptUrl.searchParams.get("token") },
+    })).json()).update, null, "Focus dismissal is shared with the standalone provider");
     const initialSettings = await focusSettingsRequest({});
     const savedSettings = await focusSettingsRequest({ ...initialSettings, topics: [], guidance: "Small steps.",
         generateAutomatically: false, openAutomatically: false });

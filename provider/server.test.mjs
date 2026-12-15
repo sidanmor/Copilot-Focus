@@ -2,8 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SuggestionController } from "./suggestions.mjs";
 import { startSuggestionServer } from "./server.mjs";
+import { PluginUpdates } from "./updates.mjs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
     const sent = [];
     const controller = new SuggestionController({
         sessionId: "conversation",
@@ -16,7 +20,7 @@ async function fixture(t) {
         notify: async () => {},
     });
     await controller.complete();
-    const server = await startSuggestionServer({ controller });
+    const server = await startSuggestionServer({ controller, ...options });
     t.after(() => server.close());
     const url = new URL(server.url);
     const headers = { "x-suggestions-token": url.searchParams.get("token") };
@@ -124,4 +128,28 @@ test("serves protected canvas with CSP and allows session-local enable/disable",
     assert.equal((await fetch(`${url.origin}/api/enabled`, post({ enabled: "yes" }))).status, 400);
     const state = await fetch(`${url.origin}/api/state`, { headers });
     assert.equal(state.headers.get("cache-control"), "no-store");
+});
+
+test("update endpoints require authentication, reject stale dismissal and never affect suggestions", async t => {
+    const directory = await mkdtemp(join(tmpdir(), "focus-update-api-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const updates = new PluginUpdates({ directory, fetchRelease: async () =>
+        Response.json({ tag_name: "v1.2.0", draft: false, prerelease: false }) });
+    await updates.check();
+    const { url, headers, post, controller, sent } = await fixture(t, { updates });
+    const before = controller.snapshot();
+    assert.equal((await fetch(new URL("/api/update", url))).status, 403);
+    assert.equal((await fetch(new URL("/api/update/dismiss", url), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    })).status, 403);
+    assert.equal((await fetch(new URL("/api/update/dismiss", url), post({ version: "1.2.0" },
+        { Origin: "https://example.invalid" }))).status, 403);
+    const state = await (await fetch(new URL("/api/update", url), { headers })).json();
+    assert.equal(state.update.version, "1.2.0");
+    assert.equal((await fetch(new URL("/api/update/dismiss", url), post({ version: "1.0.0" }))).status, 409);
+    const dismissed = await fetch(new URL("/api/update/dismiss", url), post({ version: "1.2.0" }));
+    assert.equal(dismissed.status, 200);
+    assert.equal((await dismissed.json()).update, null);
+    assert.deepEqual(controller.snapshot(), before);
+    assert.deepEqual(sent, []);
 });
