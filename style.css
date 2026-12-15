@@ -70,7 +70,7 @@ h2 { font-size: var(--text-title-medium, 1.25rem); line-height: var(--leading-ti
 .recommendation-details > p { margin: 10px 0 0; overflow-wrap: anywhere; }
 .recommendation-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 12px; min-height: 31px; border-radius: 6px; border: 1px solid var(--border); background: color-mix(in srgb, var(--fg) 4%, var(--bg)); color: var(--fg); font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); font-weight: 500; white-space: nowrap; text-decoration: none; }
-.button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 9%, var(--bg)); }
+.button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 9%, var(--bg)); text-decoration: none; }
 .button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .button.primary:hover:not(:disabled) { opacity: .88; }
 .subtle-button { background: transparent; color: var(--muted); }

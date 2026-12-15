@@ -86,6 +86,25 @@ try {
                     return { bg: s.backgroundColor, fg: s.color, border: s.borderTopColor, outline: s.outlineColor,
                         scheme: s.colorScheme, opacity: s.opacity, accent: s.accentColor };
                 }, pseudo);
+                const buttonAppearance = async selector => page.locator(selector).evaluate(element => {
+                    const style = getComputedStyle(element);
+                    return Object.fromEntries(["backgroundColor", "color", "border", "borderRadius", "padding",
+                        "fontFamily", "fontSize", "fontWeight", "lineHeight", "minHeight", "opacity", "textDecorationLine"]
+                        .map(property => [property, style[property]]));
+                });
+                if (focus) {
+                    assert.equal(await page.locator("#open-recommended").getAttribute("href"), "ghapp://sessions/root");
+                    assert.equal(await page.locator("#open-recommended").getAttribute("target"), "_blank");
+                    assert.equal(await page.locator("#open-recommended").getAttribute("rel"), "noopener noreferrer");
+                    assert.deepEqual(await buttonAppearance("#open-recommended"), await buttonAppearance("#reviewed"),
+                        "Open chat shares the normal action-button appearance");
+                    await page.locator("#open-recommended").hover();
+                    const openHover = await buttonAppearance("#open-recommended");
+                    await page.locator("#reviewed").hover();
+                    assert.deepEqual(openHover, await buttonAppearance("#reviewed"),
+                        "Open chat shares the action-button hover appearance");
+                    await page.mouse.move(0, 0);
+                }
                 const initial = await styles("body");
                 assert.equal(initial.bg, rgb(themes[initialMode].bg), "host wins over opposite OS on mount");
                 assert.equal(initial.scheme, initialMode, "native controls follow host on mount");
@@ -150,9 +169,11 @@ try {
                             `${selector}: normal-text contrast against opaque canvas`);
                     }
                     assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).fg,
-                        rgb(focus ? theme.bg : theme.fg), "main button foreground follows theme instead of named blue");
+                        rgb(theme.fg), "main button foreground follows theme instead of named blue");
                     assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).border,
-                        rgb(theme.fg), "main button border");
+                        rgb(focus ? theme.border : theme.fg), "main button border");
+                    if (focus) assert.deepEqual(await buttonAppearance("#open-recommended"), await buttonAppearance("#reviewed"),
+                        "Open chat matches neighboring action buttons after theme changes");
                     assert.equal((await styles(focus ? ".prompt-card" : ".card")).border, rgb(theme.border), "suggestion card border");
                     assert.equal((await styles(focus ? ".prompt-editor textarea" : ".editor textarea")).fg,
                         rgb(theme.fg), "edited prompt foreground");
@@ -205,7 +226,7 @@ try {
                     assert.equal((await styles("body")).fg, rgb(theme.fg), "same-tone external theme foreground updates");
                     assert.equal((await styles("body")).scheme, "dark", "external tone overrides opposite OS");
                     assert.equal((await styles(focus ? "#open-recommended" : "#more-ideas")).fg,
-                        rgb(focus ? theme.bg : theme.fg), "external action color does not follow named blue");
+                        rgb(theme.fg), "external action color does not follow named blue");
                     assert.equal((await styles(".suggestion-settings textarea")).bg, rgb(theme.bg));
                     assert.equal(await guidance.inputValue(), "Retain my shared settings draft.");
                     assert.equal(await edit.inputValue(), "Retain my edited prompt.");
@@ -229,6 +250,8 @@ try {
                     [".suggestion-settings button", 14, 14 * 1.4285],
                 ];
                 if (focus) textRoles.push(
+                    ["#open-recommended", 13, 20],
+                    ["#reviewed", 13, 20],
                     [".message-content", 14, 14 * 1.4285],
                     [".message-content h3", 20, 32],
                     [".message-content p code", 14 * .9285, 14 * .9285 * 1.4285],
