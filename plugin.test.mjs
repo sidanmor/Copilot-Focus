@@ -23,7 +23,7 @@ async function fixture(t) {
     return { directory, source };
 }
 
-test("the marketplace plugin loads both canvases from a self-contained copy", async t => {
+test("the marketplace plugin loads all canvases from a self-contained copy", async t => {
     const { directory, source } = await fixture(t);
     const manifest = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
     const marketplace = JSON.parse(await readFile(join(source, ".github", "plugin", "marketplace.json"), "utf8"));
@@ -33,7 +33,7 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
     assert.equal(marketplace.plugins[0].version, pluginVersion);
     assert.equal(marketplace.metadata.version, pluginVersion);
     const extensions = join(source, manifest.extensions);
-    assert.deepEqual((await readdir(extensions)).sort(), ["focus-arcade", "next-prompt-suggestions"]);
+    assert.deepEqual((await readdir(extensions)).sort(), ["focus-arcade", "next-prompt-suggestions", "read-aloud"]);
     const previousHome = process.env.COPILOT_HOME;
     process.env.COPILOT_HOME = join(directory, "home");
     const originalFetch = globalThis.fetch;
@@ -44,7 +44,7 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
         assert.equal(new URL(url).hostname, "127.0.0.1", "tests must not make external requests");
         return originalFetch(url, options);
     });
-    const definitions = [], shutdown = [], notices = [];
+    const definitions = [], shutdown = [], notices = [], eventHandlers = new Map();
     const session = {
         sessionId: "isolated-plugin-session",
         rpc: {
@@ -52,7 +52,12 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
             mode: { get: async () => "interactive" },
             eventLog: { read: async () => ({ events: [], hasMore: false }) },
         },
-        on: (type, handler) => { if (type === "session.shutdown") shutdown.push(handler); },
+        on: (type, handler) => {
+            const handlers = eventHandlers.get(type) || [];
+            handlers.push(handler);
+            eventHandlers.set(type, handlers);
+            if (type === "session.shutdown") shutdown.push(handler);
+        },
         log: async message => { notices.push(message); },
         send: async () => { assert.fail("loading or opening must never send"); },
     };
@@ -83,24 +88,42 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
     let focus;
     t.after(async () => {
         await focus?.onClose({ instanceId: "package-focus" });
-        for (const handler of shutdown) handler();
+        await Promise.all(shutdown.map(handler => handler()));
         hooks.deregister();
         delete globalThis.__focusPackageTest;
         if (previousHome === undefined) delete process.env.COPILOT_HOME;
         else process.env.COPILOT_HOME = previousHome;
     });
-    for (const name of await readdir(extensions)) {
+    for (const name of (await readdir(extensions)).sort()) {
         await import(pathToFileURL(join(extensions, name, "extension.mjs")).href);
     }
-    assert.deepEqual(definitions.map(value => value.id).sort(), ["focus-arcade", "next-prompt-suggestions"]);
+    assert.deepEqual(definitions.map(value => value.id).sort(), ["focus-arcade", "next-prompt-suggestions", "read-aloud"]);
     focus = definitions.find(value => value.id === "focus-arcade");
     const focusPanel = await focus.open({ instanceId: "package-focus", session, sessionId: session.sessionId });
     const prompts = definitions.find(value => value.id === "next-prompt-suggestions");
     const promptPanel = await prompts.open({ instanceId: "package-prompts", session, sessionId: session.sessionId });
-    for (const [url, asset] of [[focusPanel.url, "app.js"], [promptPanel.url, "ui.js"]]) {
+    const readAloud = definitions.find(value => value.id === "read-aloud");
+    const readPanel = await readAloud.open({ instanceId: "package-read-aloud", session, sessionId: session.sessionId });
+    for (const [url, asset] of [[focusPanel.url, "app.js"], [promptPanel.url, "ui.js"], [readPanel.url, "ui.js"]]) {
         assert.equal((await fetch(url)).status, 200);
         assert.equal((await fetch(new URL(asset, url))).status, 200);
     }
+    const readStateResponse = await fetch(new URL("/api/state", readPanel.url), {
+        headers: { "x-read-aloud-token": new URL(readPanel.url).searchParams.get("token") },
+    });
+    assert.equal(readStateResponse.status, 200);
+    assert.deepEqual(await readStateResponse.json(), { revision: 0 });
+    const readAloudListener = eventHandlers.get("assistant.message").at(-1);
+    readAloudListener({ type: "assistant.message", id: "latest-answer", data: {
+        messageId: "latest-answer", content: "A **new** answer.", phase: "final",
+    } });
+    const updatedReadState = await fetch(new URL("/api/state", readPanel.url), {
+        headers: { "x-read-aloud-token": new URL(readPanel.url).searchParams.get("token") },
+    });
+    assert.deepEqual(await updatedReadState.json(), {
+        answer: { id: "latest-answer", text: "A new answer." },
+        revision: 1,
+    });
     assert.equal((await fetch(new URL("statistics-ui.js", focusPanel.url))).status, 200);
     for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
         assert.equal((await fetch(new URL(`provider/${name}`, focusPanel.url))).status, 200);
@@ -141,7 +164,7 @@ test("the marketplace plugin loads both canvases from a self-contained copy", as
     assert.ok(await readProvider(session.sessionId));
     await prompts.onClose({ instanceId: "package-prompts" });
     assert.ok(await readProvider(session.sessionId), "the native provider survives closing its panel");
-    for (const handler of shutdown.splice(0)) handler();
+    await Promise.all(shutdown.splice(0).map(handler => handler()));
     const deadline = Date.now() + 2000;
     while (await readProvider(session.sessionId)) {
         assert.ok(Date.now() < deadline, "provider shutdown should remove its lease");

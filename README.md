@@ -1,11 +1,13 @@
 # Focus for Copilot
 
-Two canvases in one plugin for the **GitHub Copilot desktop app**:
+Three canvases in one plugin for the **GitHub Copilot desktop app**:
 
 - **Focus** brings forward a session that needs you, with related sessions,
   conversation context and integrated next-prompt suggestions.
 - **Next prompt suggestions** offers follow-up cards beside an individual chat.
   Copy one, edit it first, or explicitly send it to that conversation.
+- **Read aloud** reads the latest completed answer in the current chat, with
+  local voice selection, speed control, word highlighting and click-to-seek.
 
 ## Install
 
@@ -29,8 +31,8 @@ or drafts. Use one installation source so duplicate engines do not run.
 ## Updates
 
 Subscribe to **Watch → Custom → Releases** on this repository for announcements.
-Both canvases show a dismissible notice when a newer stable GitHub Release is
-available, with release notes and this command:
+Focus and Next prompt suggestions show a dismissible notice when a newer stable
+GitHub Release is available, with release notes and this command:
 
 ```powershell
 copilot plugin update focus@sidanmor-focus
@@ -38,7 +40,7 @@ copilot plugin update focus@sidanmor-focus
 
 Reload extensions in existing sessions or restart Copilot Desktop afterward.
 The background check is shared across local sessions and cached for 24 hours;
-dismissing a version hides it in both canvases, but not future releases.
+dismissing a version hides it in both views, but not future releases.
 Nothing is installed automatically. Older installations must update once to
 version 1.1.0 or later before they can show these notices.
 
@@ -55,16 +57,20 @@ version 1.1.0 or later before they can show these notices.
    `/next-prompts open`. The panel can also open automatically after a completed answer.
    **Copy** never sends; **Edit** lets you revise before sending.
    **More ideas** adds cards (up to six); **Regenerate** replaces them.
+4. Open **Read aloud** from **Canvases** to see the latest completed answer.
+   Choose a local voice and speed, then press **Read aloud**. The moving word
+   highlight follows speech; use the position slider or click a word to seek.
 
 Nothing sends or approves automatically. Native cards send only when you choose;
 Focus's **Use prompt** fallback only fills a draft. Copilot Desktop controls panel
 placement, including left/right. AI ranking and suggestion generation may consume
 additional Copilot usage; bounded conversation context is sent to Copilot's model
-service.
+service. Read aloud uses browser speech synthesis and offers only voices marked
+local by the browser; it does not send answer text to a speech service.
 
-Both canvases automatically follow the app's selected appearance, including
-changes while open and their floating settings windows. There is no separate
-canvas theme preference.
+All three canvases automatically follow the app's selected appearance, including
+changes while open. The two suggestion/focus views also share their floating
+settings windows. There is no separate canvas theme preference.
 
 **Suggestion settings**, beside **Auto (this session)** in either canvas, are shared
 across both views and reloads, separately from Focus's session-ranking Settings.

@@ -2,12 +2,12 @@
   "name": "sidanmor-focus",
   "owner": { "name": "sidanmor" },
   "metadata": {
-    "description": "Focus and next-prompt suggestions for the GitHub Copilot app.",
+    "description": "Focus, next-prompt suggestions, and read-aloud for the GitHub Copilot app.",
     "version": "1.1.0"
   },
   "plugins": [{
     "name": "focus",
-    "description": "Focus attention canvas plus standalone per-session next-prompt cards.",
+    "description": "Focus attention, standalone per-session next-prompt cards, and local chat read-aloud.",
     "version": "1.1.0",
     "source": "./"
   }]

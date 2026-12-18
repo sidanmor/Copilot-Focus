@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Read aloud</title>
+    <link rel="stylesheet" href="ui.css">
+    <script type="module" src="ui.js"></script>
+</head>
+<body>
+    <main>
+        <header><h1>Read aloud</h1></header>
+        <p id="status" role="status" aria-live="polite">Loading the latest answer...</p>
+        <div id="new-answer" hidden>
+            <span>A newer answer is available.</span>
+            <button id="use-latest" type="button" class="secondary">Show latest answer</button>
+        </div>
+        <section class="controls" aria-label="Speech controls">
+            <button id="play" type="button" class="primary" disabled>Read aloud</button>
+            <button id="stop" type="button" class="secondary" disabled>Stop</button>
+            <label>
+                <span>Voice</span>
+                <select id="voice" aria-label="Voice" disabled></select>
+            </label>
+            <label>
+                <span>Speed <output id="speed-value" for="speed">1×</output></span>
+                <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-label="Reading speed">
+            </label>
+            <label class="seek">
+                <span>Position <output id="position-value" for="position">0 / 0</output></span>
+                <input id="position" type="range" min="0" max="0" value="0" step="1" aria-label="Answer position">
+            </label>
+        </section>
+        <article id="answer" aria-label="Current chat answer">
+            <p class="empty">The latest completed answer will appear here.</p>
+        </article>
+        <details class="help">
+            <summary>About Read aloud</summary>
+            <p>Click a word to start reading there. Word highlighting follows your device's speech timing.
+                Only voices marked as local by your browser are offered; voice availability depends on your device.</p>
+        </details>
+    </main>
+</body>
+</html>
