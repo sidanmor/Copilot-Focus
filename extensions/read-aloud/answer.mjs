@@ -97,3 +97,7 @@ export function wordIndexAtOffset(ranges, offset) {
     }
     return Math.min(low, ranges.length - 1);
 }
+
+export function skipTime(position, duration, delta) {
+    return Math.max(0, Math.min(duration, position + delta));
+}

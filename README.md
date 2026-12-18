@@ -58,15 +58,18 @@ version 1.1.0 or later before they can show these notices.
    **Copy** never sends; **Edit** lets you revise before sending.
    **More ideas** adds cards (up to six); **Regenerate** replaces them.
 4. Open **Read aloud** from **Canvases** to see the latest completed answer.
-   Choose a local voice and speed, then press **Read aloud**. The moving word
-   highlight follows speech; use the position slider or click a word to seek.
+   Choose a local voice and a speed from the **Speed** dropdown, then press
+   **Read aloud**. The moving word highlight follows speech; use the position
+   slider or click a word to seek. On Windows, **-10 seconds** and **+10 seconds**
+   jump through the generated audio.
 
 Nothing sends or approves automatically. Native cards send only when you choose;
 Focus's **Use prompt** fallback only fills a draft. Copilot Desktop controls panel
 placement, including left/right. AI ranking and suggestion generation may consume
 additional Copilot usage; bounded conversation context is sent to Copilot's model
-service. Read aloud uses browser speech synthesis and offers only voices marked
-local by the browser; it does not send answer text to a speech service.
+service. Read aloud uses installed Windows voices for seekable audio, or
+browser-provided local voices where seekable audio is unavailable. It does not
+send answer text to a speech service.
 
 All three canvases automatically follow the app's selected appearance, including
 changes while open. The two suggestion/focus views also share their floating

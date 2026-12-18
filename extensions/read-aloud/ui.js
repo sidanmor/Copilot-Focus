@@ -1,19 +1,25 @@
-import { wordIndexAtOffset, wordRanges } from "./answer.mjs";
+import { skipTime, wordIndexAtOffset, wordRanges } from "./answer.mjs";
 
 const token = new URLSearchParams(location.search).get("token");
 const status = document.querySelector("#status");
 const answerPanel = document.querySelector("#answer");
 const playButton = document.querySelector("#play");
 const stopButton = document.querySelector("#stop");
+const backButton = document.querySelector("#back");
+const forwardButton = document.querySelector("#forward");
 const voiceSelect = document.querySelector("#voice");
 const speed = document.querySelector("#speed");
-const speedValue = document.querySelector("#speed-value");
 const position = document.querySelector("#position");
 const positionValue = document.querySelector("#position-value");
 const newAnswerNotice = document.querySelector("#new-answer");
 const useLatestButton = document.querySelector("#use-latest");
 const speech = window.speechSynthesis;
+const audio = new Audio();
 
+let localVoices = [];
+let audioUrl;
+let audioRequest;
+let marks = [];
 let currentAnswer;
 let pendingAnswer;
 let ranges = [];
@@ -27,16 +33,21 @@ let playbackGeneration = 0;
 
 function updateControls() {
     const supported = speech && typeof SpeechSynthesisUtterance === "function";
-    const canRead = supported && currentAnswer && ranges.length && voices.length;
+    const canRead = (localVoices.length || supported) && currentAnswer && ranges.length && voices.length;
     playButton.disabled = !canRead;
-    playButton.textContent = isPlaying ? "Restart here" : "Read aloud";
+    const playLabel = isPlaying ? "Restart here" : "Read aloud";
+    playButton.setAttribute("aria-label", playLabel);
+    playButton.title = playLabel;
     stopButton.disabled = !isPlaying;
-    voiceSelect.disabled = !voices.length || !supported;
+    voiceSelect.disabled = !voices.length;
     position.disabled = !ranges.length;
+    const seekable = Number.isFinite(audio.duration) && audio.duration > 0;
+    backButton.disabled = !seekable || audio.currentTime === 0;
+    forwardButton.disabled = !seekable || audio.currentTime >= audio.duration;
 }
 
 function showStatus() {
-    if (!speech || typeof SpeechSynthesisUtterance !== "function") {
+    if (!localVoices.length && (!speech || typeof SpeechSynthesisUtterance !== "function")) {
         status.textContent = "Speech synthesis is not available in this canvas browser.";
     } else if (!voices.length) {
         status.textContent = "No local speech voices are available on this device.";
@@ -60,6 +71,7 @@ function setActiveWord(index, scroll = false) {
 
 function renderAnswer(answer) {
     stopPlayback();
+    clearAudio();
     currentAnswer = answer;
     pendingAnswer = undefined;
     currentWord = -1;
@@ -107,8 +119,9 @@ function receiveState(state) {
 }
 
 function refreshVoices() {
-    const previousVoice = selectedVoice?.voiceURI;
-    voices = speech?.getVoices().filter(voice => voice.localService === true) || [];
+    const previousVoice = selectedVoice?.name;
+    voices = localVoices.length ? localVoices :
+        speech?.getVoices().filter(voice => voice.localService === true) || [];
     voiceSelect.replaceChildren();
     voices.forEach((voice, index) => {
         const option = document.createElement("option");
@@ -116,13 +129,17 @@ function refreshVoices() {
         option.textContent = `${voice.name} (${voice.lang})`;
         voiceSelect.append(option);
     });
-    selectedVoice = voices.find(voice => voice.voiceURI === previousVoice) || voices[0];
+    selectedVoice = voices.find(voice => voice.name === previousVoice) || voices[0];
     if (selectedVoice) voiceSelect.value = String(voices.indexOf(selectedVoice));
     updateControls();
     if (!isPlaying) showStatus();
 }
 
 function playFrom(index) {
+    if (localVoices.length) {
+        void playLocal(index);
+        return;
+    }
     if (!currentAnswer || !ranges.length || !voices.length || !speech) return;
     playbackGeneration++;
     const generation = playbackGeneration;
@@ -157,29 +174,123 @@ function playFrom(index) {
 
 function stopPlayback() {
     playbackGeneration++;
-    speech?.cancel();
+    audioRequest?.abort();
+    audioRequest = undefined;
+    if (localVoices.length) audio.pause();
+    else if (isPlaying) speech?.cancel();
     isPlaying = false;
     updateControls();
 }
 
-playButton.addEventListener("click", () => playFrom(currentWord < 0 ? 0 : currentWord));
+function clearAudio() {
+    audio.removeAttribute("src");
+    if (audioUrl) {
+        audio.load();
+        URL.revokeObjectURL(audioUrl);
+        audioUrl = undefined;
+    }
+    marks = [];
+    updateControls();
+}
+
+function syncAudioPosition() {
+    let low = 0;
+    let high = marks.length;
+    while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (marks[mid].time <= audio.currentTime) low = mid + 1;
+        else high = mid;
+    }
+    const word = marks[Math.max(0, low - 1)]?.word;
+    if (word !== undefined && word !== currentWord) setActiveWord(word, isPlaying);
+    updateControls();
+}
+
+function seekToWord(index) {
+    if (!audioUrl) return;
+    audio.currentTime = index <= 0 ? 0 :
+        (marks.find(mark => mark.word >= index) ?? marks.at(-1))?.time ?? 0;
+}
+
+async function playLocal(index) {
+    if (!currentAnswer || !ranges.length || !selectedVoice) return;
+    stopPlayback();
+    const generation = playbackGeneration;
+    isPlaying = true;
+    updateControls();
+    try {
+        if (!audioUrl) {
+            const controller = new AbortController();
+            audioRequest = controller;
+            status.textContent = "Preparing local audio...";
+            const response = await fetch("/api/audio", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-read-aloud-token": token },
+                body: JSON.stringify({ voice: selectedVoice.name, text: currentAnswer.text }),
+                signal: controller.signal,
+            });
+            const rendered = await response.json();
+            if (generation !== playbackGeneration) return;
+            if (!response.ok) throw new Error(rendered.error);
+            audioRequest = undefined;
+            marks = rendered.marks.map(([offset, time]) => ({ word: wordIndexAtOffset(ranges, offset), time }));
+            const bytes = Uint8Array.from(atob(rendered.audio), char => char.charCodeAt(0));
+            audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+            audio.src = audioUrl;
+            index ??= currentWord;
+        }
+        if (index !== undefined) seekToWord(index);
+        else if (audio.ended) audio.currentTime = 0;
+        audio.playbackRate = Number(speed.value);
+        await audio.play();
+        if (generation === playbackGeneration) status.textContent = "Reading aloud.";
+    } catch (error) {
+        if (generation !== playbackGeneration) return;
+        stopPlayback();
+        status.textContent = `Speech stopped: ${error.message}`;
+    }
+}
+
+for (const [button, delta] of [[backButton, -10], [forwardButton, 10]]) {
+    button.addEventListener("click", () => {
+        if (!Number.isFinite(audio.duration)) return;
+        audio.currentTime = skipTime(audio.currentTime, audio.duration, delta);
+        syncAudioPosition();
+    });
+}
+audio.addEventListener("loadedmetadata", updateControls);
+audio.addEventListener("timeupdate", syncAudioPosition);
+audio.addEventListener("ended", () => {
+    stopPlayback();
+    showStatus();
+});
+playButton.addEventListener("click", () => {
+    if (localVoices.length) void playLocal(isPlaying ? currentWord : undefined);
+    else playFrom(Math.max(0, currentWord));
+});
 stopButton.addEventListener("click", () => {
     stopPlayback();
     showStatus();
 });
 voiceSelect.addEventListener("change", () => {
     selectedVoice = voices[Number(voiceSelect.value)];
-    if (isPlaying) playFrom(currentWord);
-});
-speed.addEventListener("input", () => {
-    speedValue.value = `${speed.value}×`;
+    const wasPlaying = isPlaying;
+    if (localVoices.length) {
+        stopPlayback();
+        clearAudio();
+    }
+    if (wasPlaying) playFrom(currentWord);
 });
 speed.addEventListener("change", () => {
-    if (isPlaying) playFrom(currentWord);
+    if (localVoices.length) audio.playbackRate = Number(speed.value);
+    else if (isPlaying) playFrom(currentWord);
 });
-position.addEventListener("input", () => setActiveWord(Number(position.value)));
+position.addEventListener("input", () => {
+    setActiveWord(Number(position.value));
+    if (localVoices.length) seekToWord(currentWord);
+});
 position.addEventListener("change", () => {
-    if (isPlaying) playFrom(currentWord);
+    if (!localVoices.length && isPlaying) playFrom(currentWord);
 });
 answerPanel.addEventListener("click", event => {
     const word = event.target.closest("[data-word-index]");
@@ -188,7 +299,10 @@ answerPanel.addEventListener("click", event => {
 useLatestButton.addEventListener("click", () => {
     if (pendingAnswer) renderAnswer(pendingAnswer);
 });
-window.addEventListener("beforeunload", stopPlayback);
+window.addEventListener("pagehide", () => {
+    stopPlayback();
+    clearAudio();
+});
 if (speech?.addEventListener) speech.addEventListener("voiceschanged", refreshVoices);
 else if (speech) speech.onvoiceschanged = refreshVoices;
 
@@ -205,9 +319,16 @@ async function connect() {
     events.onerror = () => {
         if (!isPlaying) status.textContent = "Connection interrupted. The displayed answer is still available.";
     };
+    const voiceResponse = await fetch("/api/voices", { headers: { "x-read-aloud-token": token } });
+    const result = await voiceResponse.json();
+    if (!voiceResponse.ok) throw new Error(result.error);
+    if (result.voices.length) {
+        stopPlayback();
+        localVoices = result.voices;
+        refreshVoices();
+    }
 }
 
-speedValue.value = `${speed.value}×`;
 refreshVoices();
 connect().catch(error => {
     status.textContent = error.message;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    answerFromEvent, createAnswerStore, readLatestAnswer, readableText, wordIndexAtOffset, wordRanges,
+    answerFromEvent, createAnswerStore, readLatestAnswer, readableText, skipTime, wordIndexAtOffset, wordRanges,
 } from "./answer.mjs";
 
 test("selects only the latest primary final answer from event history", async () => {
@@ -68,4 +68,11 @@ test("answer store publishes monotonic revisions only for changed answers", () =
     unsubscribe();
     assert.deepEqual(updates.map(state => state.revision), [1, 2]);
     assert.deepEqual(store.snapshot(), { answer: { id: "two", text: "Second" }, revision: 2 });
+});
+
+test("skip moves exactly ten audio seconds except at the clip boundaries", () => {
+    assert.equal(skipTime(12.5, 40, 10), 22.5);
+    assert.equal(skipTime(12.5, 40, -10), 2.5);
+    assert.equal(skipTime(4, 40, -10), 0);
+    assert.equal(skipTime(34, 40, 10), 40);
 });

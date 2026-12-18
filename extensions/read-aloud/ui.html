@@ -16,16 +16,36 @@
             <button id="use-latest" type="button" class="secondary">Show latest answer</button>
         </div>
         <section class="controls" aria-label="Speech controls">
-            <button id="play" type="button" class="primary" disabled>Read aloud</button>
-            <button id="stop" type="button" class="secondary" disabled>Stop</button>
+            <button id="play" type="button" class="primary icon-button" aria-label="Read aloud" title="Read aloud" disabled>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5a.75.75 0 0 1 1.15-.63l8.25 5.5a.75.75 0 0 1 0 1.25l-8.25 5.5A.75.75 0 0 1 4 13.5z"/></svg>
+            </button>
+            <button id="stop" type="button" class="secondary icon-button" aria-label="Stop" title="Stop" disabled>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg>
+            </button>
+            <label>
+                <span>Speed</span>
+                <select id="speed">
+                    <option value="0.5">0.5×</option>
+                    <option value="0.75">0.75×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="1.75">1.75×</option>
+                    <option value="2">2×</option>
+                </select>
+            </label>
             <label>
                 <span>Voice</span>
                 <select id="voice" aria-label="Voice" disabled></select>
             </label>
-            <label>
-                <span>Speed <output id="speed-value" for="speed">1×</output></span>
-                <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1" aria-label="Reading speed">
-            </label>
+            <div class="skip-buttons">
+                <button id="back" type="button" class="secondary icon-button" aria-label="Back 10 seconds" title="Back 10 seconds" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.7 8.6M4 4v6h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="16" text-anchor="middle" font-size="8">10</text></svg>
+                </button>
+                <button id="forward" type="button" class="secondary icon-button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.7 8.6M20 4v6h-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="16" text-anchor="middle" font-size="8">10</text></svg>
+                </button>
+            </div>
             <label class="seek">
                 <span>Position <output id="position-value" for="position">0 / 0</output></span>
                 <input id="position" type="range" min="0" max="0" value="0" step="1" aria-label="Answer position">
@@ -37,7 +57,7 @@
         <details class="help">
             <summary>About Read aloud</summary>
             <p>Click a word to start reading there. Word highlighting follows your device's speech timing.
-                Only voices marked as local by your browser are offered; voice availability depends on your device.</p>
+                The skip buttons move ten seconds through the local audio when available.</p>
         </details>
     </main>
 </body>

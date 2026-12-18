@@ -159,11 +159,12 @@ latest completed primary assistant answer and follows new completed answers. Pre
 **Read aloud** to start, **Stop** to keep the current position, and select a local
 voice and speed. Click a word or move the position slider to seek. While speaking,
 a newer answer is held until you choose **Show latest answer**. The browser's
-speech-boundary events drive the word highlight; changing voice or speed restarts
-at the current word. Available voices and word-boundary accuracy depend on the
-browser and installed local voices. Answer text remains in the current session and
-is served to its canvas over an authenticated loopback connection; speech uses the
-browser's local voice only. Playback stops when the canvas closes.
+speech-boundary events drive highlighting when browser speech is used. On Windows,
+installed system voices can generate audio locally with word timestamps; the
+skip buttons jump exactly ten seconds on that audio timeline, clamped to the start
+or end, regardless of playback speed. Without seekable audio, the skip buttons
+are disabled and playback uses browser-provided local voices. Answer text goes
+only over the authenticated loopback connection. Playback stops when the canvas closes.
 
 Canvas placement (left/right) is controlled by Copilot Desktop. The public canvas
 API has no placement option; Focus does not force the standalone panel to the
