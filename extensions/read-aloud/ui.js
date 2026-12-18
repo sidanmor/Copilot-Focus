@@ -1,4 +1,4 @@
-import { skipTime, wordIndexAtOffset, wordRanges } from "./answer.mjs";
+import { skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges } from "./answer.mjs";
 
 const token = new URLSearchParams(location.search).get("token");
 const status = document.querySelector("#status");
@@ -19,6 +19,7 @@ const audio = new Audio();
 let localVoices = [];
 let audioUrl;
 let audioRequest;
+let markerFrame;
 let marks = [];
 let currentAnswer;
 let pendingAnswer;
@@ -60,11 +61,11 @@ function showStatus() {
 
 function setActiveWord(index, scroll = false) {
     if (!ranges.length) return;
-    const bounded = Math.max(0, Math.min(index, ranges.length - 1));
+    const bounded = Math.max(-1, Math.min(index, ranges.length - 1));
     if (wordElements[currentWord]) wordElements[currentWord].classList.remove("active");
     currentWord = bounded;
     wordElements[currentWord]?.classList.add("active");
-    position.value = String(currentWord);
+    position.value = String(Math.max(0, currentWord));
     positionValue.value = `${currentWord + 1} / ${ranges.length}`;
     if (scroll) wordElements[currentWord]?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
@@ -176,9 +177,13 @@ function stopPlayback() {
     playbackGeneration++;
     audioRequest?.abort();
     audioRequest = undefined;
-    if (localVoices.length) audio.pause();
-    else if (isPlaying) speech?.cancel();
+    const wasPlaying = isPlaying;
     isPlaying = false;
+    if (localVoices.length) {
+        audio.pause();
+        stopMarkerFrames();
+        syncAudioPosition();
+    } else if (wasPlaying) speech?.cancel();
     updateControls();
 }
 
@@ -194,26 +199,38 @@ function clearAudio() {
 }
 
 function syncAudioPosition() {
-    let low = 0;
-    let high = marks.length;
-    while (low < high) {
-        const mid = Math.floor((low + high) / 2);
-        if (marks[mid].time <= audio.currentTime) low = mid + 1;
-        else high = mid;
-    }
-    const word = marks[Math.max(0, low - 1)]?.word;
-    if (word !== undefined && word !== currentWord) setActiveWord(word, isPlaying);
+    if (!audioUrl) return;
+    const word = wordIndexAtTime(marks, audio.currentTime);
+    if (word !== currentWord) setActiveWord(word, isPlaying);
+}
+
+function stopMarkerFrames() {
+    if (markerFrame !== undefined) cancelAnimationFrame(markerFrame);
+    markerFrame = undefined;
+}
+
+function updateMarkerFrame() {
+    markerFrame = undefined;
+    if (!audioUrl || audio.paused || audio.ended) return;
+    syncAudioPosition();
+    markerFrame = requestAnimationFrame(updateMarkerFrame);
+}
+
+function seekAudio(time) {
+    audio.currentTime = time;
+    syncAudioPosition();
     updateControls();
 }
 
 function seekToWord(index) {
     if (!audioUrl) return;
-    audio.currentTime = index <= 0 ? 0 :
-        (marks.find(mark => mark.word >= index) ?? marks.at(-1))?.time ?? 0;
+    seekAudio(index <= 0 ? 0 :
+        (marks.find(mark => mark.word >= index) ?? marks.at(-1))?.time ?? 0);
 }
 
 async function playLocal(index) {
     if (!currentAnswer || !ranges.length || !selectedVoice) return;
+    if (!audioUrl) index ??= currentWord;
     stopPlayback();
     const generation = playbackGeneration;
     isPlaying = true;
@@ -233,14 +250,14 @@ async function playLocal(index) {
             if (generation !== playbackGeneration) return;
             if (!response.ok) throw new Error(rendered.error);
             audioRequest = undefined;
-            marks = rendered.marks.map(([offset, time]) => ({ word: wordIndexAtOffset(ranges, offset), time }));
+            marks = rendered.marks.map(([offset, time]) => ({ word: wordIndexAtOffset(ranges, offset), time }))
+                .filter(mark => mark.word >= 0);
             const bytes = Uint8Array.from(atob(rendered.audio), char => char.charCodeAt(0));
             audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
             audio.src = audioUrl;
-            index ??= currentWord;
         }
         if (index !== undefined) seekToWord(index);
-        else if (audio.ended) audio.currentTime = 0;
+        else if (audio.ended) seekAudio(0);
         audio.playbackRate = Number(speed.value);
         await audio.play();
         if (generation === playbackGeneration) status.textContent = "Reading aloud.";
@@ -254,12 +271,22 @@ async function playLocal(index) {
 for (const [button, delta] of [[backButton, -10], [forwardButton, 10]]) {
     button.addEventListener("click", () => {
         if (!Number.isFinite(audio.duration)) return;
-        audio.currentTime = skipTime(audio.currentTime, audio.duration, delta);
-        syncAudioPosition();
+        seekAudio(skipTime(audio.currentTime, audio.duration, delta));
     });
 }
 audio.addEventListener("loadedmetadata", updateControls);
-audio.addEventListener("timeupdate", syncAudioPosition);
+audio.addEventListener("playing", () => {
+    stopMarkerFrames();
+    updateMarkerFrame();
+});
+audio.addEventListener("pause", stopMarkerFrames);
+audio.addEventListener("waiting", stopMarkerFrames);
+for (const event of ["seeked", "timeupdate"]) {
+    audio.addEventListener(event, () => {
+        syncAudioPosition();
+        updateControls();
+    });
+}
 audio.addEventListener("ended", () => {
     stopPlayback();
     showStatus();
@@ -275,11 +302,12 @@ stopButton.addEventListener("click", () => {
 voiceSelect.addEventListener("change", () => {
     selectedVoice = voices[Number(voiceSelect.value)];
     const wasPlaying = isPlaying;
+    const word = currentWord;
     if (localVoices.length) {
         stopPlayback();
         clearAudio();
     }
-    if (wasPlaying) playFrom(currentWord);
+    if (wasPlaying) playFrom(Math.max(0, word));
 });
 speed.addEventListener("change", () => {
     if (localVoices.length) audio.playbackRate = Number(speed.value);

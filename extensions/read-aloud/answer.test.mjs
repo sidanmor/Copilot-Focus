@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    answerFromEvent, createAnswerStore, readLatestAnswer, readableText, skipTime, wordIndexAtOffset, wordRanges,
+    answerFromEvent, createAnswerStore, readLatestAnswer, readableText, skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges,
 } from "./answer.mjs";
 
 test("selects only the latest primary final answer from event history", async () => {
@@ -55,7 +55,17 @@ test("word ranges preserve Unicode offsets and map speech boundaries to a word",
     assert.equal(wordIndexAtOffset(ranges, 0), 0);
     assert.equal(wordIndexAtOffset(ranges, text.indexOf("café")), 1);
     assert.equal(wordIndexAtOffset(ranges, text.indexOf("שלום")), 2);
+    assert.equal(wordIndexAtOffset(ranges, text.indexOf(",")), -1);
+    assert.equal(wordIndexAtOffset(ranges, text.length), -1);
     assert.equal(wordIndexAtOffset([], 0), -1);
+});
+
+test("word markers follow media time before the first sound and after seeking backward", () => {
+    const marks = [{ time: 0.1, word: 0 }, { time: 0.4, word: 1 }, { time: 1.2, word: 2 }];
+    assert.equal(wordIndexAtTime(marks, 0), -1);
+    assert.equal(wordIndexAtTime(marks, 0.1), 0);
+    assert.equal(wordIndexAtTime(marks, 1.3), 2);
+    assert.equal(wordIndexAtTime(marks, 0.7), 1);
 });
 
 test("answer store publishes monotonic revisions only for changed answers", () => {

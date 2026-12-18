@@ -87,7 +87,6 @@ export function wordRanges(text) {
 }
 
 export function wordIndexAtOffset(ranges, offset) {
-    if (!ranges.length) return -1;
     let low = 0;
     let high = ranges.length;
     while (low < high) {
@@ -95,7 +94,18 @@ export function wordIndexAtOffset(ranges, offset) {
         if (ranges[middle].end <= offset) low = middle + 1;
         else high = middle;
     }
-    return Math.min(low, ranges.length - 1);
+    return ranges[low]?.start <= offset ? low : -1;
+}
+
+export function wordIndexAtTime(marks, time) {
+    let low = 0;
+    let high = marks.length;
+    while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (marks[mid].time <= time) low = mid + 1;
+        else high = mid;
+    }
+    return marks[low - 1]?.word ?? -1;
 }
 
 export function skipTime(position, duration, delta) {
