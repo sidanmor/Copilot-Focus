@@ -37,6 +37,67 @@ function inline(target, text, depth = 0) {
     target.append(document.createTextNode(text.slice(start)));
 }
 
+function tableCells(line) {
+    const text = line.trim();
+    const cells = [""];
+    let start = 0, lastPipe = -1;
+    for (const match of text.matchAll(/\\[\\|]|\|/g)) {
+        cells[cells.length - 1] += text.slice(start, match.index);
+        if (match[0] === "|") {
+            cells.push("");
+            lastPipe = match.index;
+        } else {
+            cells[cells.length - 1] += match[0] === "\\|" ? "|" : match[0];
+        }
+        start = match.index + match[0].length;
+    }
+    cells[cells.length - 1] += text.slice(start);
+    if (lastPipe >= 0 && text[0] === "|") cells.shift();
+    if (lastPipe >= 0 && lastPipe === text.length - 1) cells.pop();
+    return { cells: cells.map(cell => cell.trim()), hasPipe: lastPipe >= 0 };
+}
+
+function tableHeader(line, delimiter) {
+    if (!delimiter || /^(?: {4}|\t)/.test(line) || /^(?: {4}|\t)/.test(delimiter)) return;
+    const header = tableCells(line);
+    if (!header.hasPipe || !header.cells.length) return;
+    const { cells } = tableCells(delimiter);
+    if (header.cells.length !== cells.length || !cells.every(cell => /^:?-+:?$/.test(cell))) return;
+    return {
+        cells: header.cells,
+        alignments: cells.map(cell => cell.endsWith(":") ?
+            (cell.startsWith(":") ? "center" : "right") : (cell.startsWith(":") ? "left" : "")),
+    };
+}
+
+function renderTable(target, header, lines, start) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "markdown-table";
+    wrapper.tabIndex = 0;
+    const table = document.createElement("table");
+    const head = document.createElement("thead"), body = document.createElement("tbody");
+    function appendRow(section, tag, cells) {
+        const row = document.createElement("tr");
+        header.alignments.forEach((alignment, index) => {
+            const cell = document.createElement(tag);
+            if (tag === "th") cell.scope = "col";
+            if (alignment) cell.style.textAlign = alignment;
+            inline(cell, cells[index] ?? "");
+            row.append(cell);
+        });
+        section.append(row);
+    }
+    appendRow(head, "th", header.cells);
+    let index = start;
+    while (index < lines.length && lines[index].trim() &&
+        !/^\s*(?:`{3,}|~{3,}|>|#{1,6}\s|(?:[-+*]|\d+[.)])\s|(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$)/.test(lines[index])) {
+        appendRow(body, "td", tableCells(lines[index]).cells);
+        index++;
+    }
+    table.append(head, body); wrapper.append(table); target.append(wrapper);
+    return index;
+}
+
 export function renderConversation(target, text) {
     const lines = text.replace(/\r\n/g, "\n").split("\n");
     let paragraph = [], list;
@@ -51,6 +112,8 @@ export function renderConversation(target, text) {
         const fence = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
         const heading = /^(#{1,6})\s+(.+)$/.exec(line);
         const bullet = /^\s*(?:([-+*])|\d+[.)])\s+(.+)$/.exec(line);
+        const table = !paragraph.length && !fence && !heading && !bullet && !/^>/.test(line)
+            ? tableHeader(line, lines[index + 1]) : undefined;
         if (fence) {
             flush(); list = null;
             const content = [];
@@ -80,6 +143,9 @@ export function renderConversation(target, text) {
         } else if (/^>\s?/.test(line)) {
             flush(); list = null;
             const quote = document.createElement("blockquote"); inline(quote, line.replace(/^>\s?/, "")); target.append(quote);
+        } else if (table) {
+            list = null;
+            index = renderTable(target, table, lines, index + 2) - 1;
         } else if (!line.trim()) { flush(); list = null; }
         else { if (list) list = null; paragraph.push(line); }
     }

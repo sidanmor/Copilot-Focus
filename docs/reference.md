@@ -156,7 +156,8 @@ event, so a panel closed earlier is not forced open on every navigation.
 
 Open **Read aloud** from Canvases in the chat you want to hear. It displays the
 visible assistant messages for the latest answered request in order, including
-updates before the final reply. It renders their Markdown and speaks the displayed text. Press
+updates before the final reply. It renders their Markdown, including tables, and speaks
+the displayed text in reading order. Press
 **Read aloud** to start, **Stop** to keep the current position, and select a local
 voice and speed. Click a word or move the position slider to seek. While speaking,
 new messages for the same request are read after the current audio finishes.

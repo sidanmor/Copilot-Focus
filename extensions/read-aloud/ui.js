@@ -105,7 +105,8 @@ function markupWords(element) {
         if (child.nodeType === Node.ELEMENT_NODE) {
             if (child.matches(".code-heading")) continue;
             markupWords(child);
-            if (child.matches("p, li, pre, blockquote, h1, h2, h3, h4")) spokenText += "\n";
+            if (child.matches("p, li, pre, blockquote, h1, h2, h3, h4, tr")) spokenText += "\n";
+            else if (child.matches("th, td")) spokenText += " ";
             continue;
         }
         if (child.nodeType !== Node.TEXT_NODE) continue;

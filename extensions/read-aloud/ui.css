@@ -71,6 +71,15 @@ button:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
     border-top: 1px solid var(--border-color-default, #d0d7de);
 }
 #answer pre { overflow: auto; }
+.markdown-table { margin: 12px 0; overflow-x: auto; }
+.markdown-table table { border-collapse: collapse; }
+.markdown-table :is(th, td) {
+    border: 1px solid var(--border-color-default, #d0d7de);
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: normal;
+}
 #answer a { color: var(--true-color-blue, #0969da); }
 #answer .word { border-radius: 3px; cursor: pointer; }
 #answer .word:hover { background: var(--true-color-blue-muted, #ddf4ff); }

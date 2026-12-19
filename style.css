@@ -128,6 +128,9 @@ h3 { font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-
 .code-heading { display: flex; justify-content: space-between; align-items: center; padding: 5px 9px; color: var(--muted); font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); background: color-mix(in srgb, var(--fg) 4%, var(--bg)); }
 .code-block pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: var(--text-code-block, .75rem); line-height: var(--leading-code-block, 1.6667); }
 .code-block code { font-size: inherit; line-height: inherit; background: none; padding: 0; white-space: pre; }
+.markdown-table { margin: 12px 0; overflow-x: auto; }
+.markdown-table table { border-collapse: collapse; }
+.markdown-table :is(th, td) { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
 a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
 .link-card { display: block; padding: 11px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; font-size: var(--text-body-medium, .875rem); }
 .link-card small { display: block; color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); margin-top: 5px; }
