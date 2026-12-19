@@ -162,11 +162,16 @@ voice and speed. Click a word or move the position slider to seek. While speakin
 new messages for the same request are read after the current audio finishes.
 A response to a different request waits until you choose **Show latest answer**. The browser's
 speech-boundary events drive highlighting when browser speech is used. On Windows,
-installed system voices can generate audio locally with word timestamps; the
-skip buttons jump exactly ten seconds on that audio timeline, clamped to the start
-or end, regardless of playback speed. Without seekable audio, the skip buttons
-are disabled and playback uses browser-provided local voices. Answer text goes
-only over the authenticated loopback connection. Playback stops when the canvas closes.
+both legacy and newer installed system voices can generate seekable audio locally;
+legacy voice word marks are speech-timed, while newer voice marks are estimated
+from the audio duration. The skip buttons jump ten seconds on that audio timeline,
+clamped to the start or end, regardless of playback speed. Without seekable audio,
+the skip buttons are disabled and playback uses browser-provided local voices.
+**Include online voices** is off by default; enabling it adds browser voices marked
+as non-local, which may send answer text to the browser's speech provider. Those
+voices use browser speech timing and are not sent through the local audio endpoint.
+Answer text for Windows-generated audio goes only over the authenticated loopback
+connection. Playback stops when the canvas closes.
 
 Canvas placement (left/right) is controlled by Copilot Desktop. The public canvas
 API has no placement option; Focus does not force the standalone panel to the

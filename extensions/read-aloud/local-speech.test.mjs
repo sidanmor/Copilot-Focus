@@ -6,10 +6,11 @@ test("Windows speech word marks match the synthesized waveform", {
     skip: !localSpeech && "Requires Windows system speech",
 }, async t => {
     const voices = await localSpeech.voices();
-    const desktopVoices = voices.filter(voice => /^Microsoft (David|Zira) Desktop$/.test(voice.name));
+    const desktopVoices = voices.filter(voice =>
+        voice.engine === "windows-sapi" && /^Microsoft (David|Zira) Desktop$/.test(voice.name));
     if (!desktopVoices.length) return t.skip("Requires a standard Windows English desktop voice");
     for (const voice of desktopVoices) {
-        const { audio, marks } = await localSpeech.render(voice.name, "One. Two. Three. Four.");
+        const { audio, marks } = await localSpeech.render(voice.id, "One. Two. Three. Four.");
         const wav = Buffer.from(audio, "base64");
         assert.equal(wav.toString("ascii", 8, 12), "WAVE");
         const bytesPerSecond = wav.readUInt32LE(28);
@@ -35,4 +36,17 @@ test("Windows speech word marks match the synthesized waveform", {
                 `${voice.name}: word ${index + 1} marked at ${marks[index][1]}s, waveform at ${onsets[index]}s`);
         }
     }
+});
+
+test("Windows modern voices are listed and can render seekable local audio", {
+    skip: !localSpeech && "Requires Windows system speech",
+}, async t => {
+    const voices = await localSpeech.voices();
+    const voice = voices.find(item => item.engine === "windows-modern");
+    if (!voice) return t.skip("Requires an installed Windows modern speech voice");
+
+    const { audio, marks } = await localSpeech.render(voice.id, "One. Two. Three. Four.");
+    const wav = Buffer.from(audio, "base64");
+    assert.equal(wav.toString("ascii", 8, 12), "WAVE");
+    assert.deepEqual(marks, []);
 });

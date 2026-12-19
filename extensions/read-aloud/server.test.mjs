@@ -32,6 +32,10 @@ test("serves protected session state and streams answer changes", async t => {
     assert.match(html, /Read aloud/);
     assert.match(html, /<select id="speed">[\s\S]*?<option value="1" selected>/);
     assert.match(html, /id="stop"[\s\S]*?id="speed"[\s\S]*?id="voice"/);
+    const onlineVoiceToggle = html.match(/<input id="include-online-voices" type="checkbox">/)?.[0];
+    assert.ok(onlineVoiceToggle);
+    assert.doesNotMatch(onlineVoiceToggle, /\bchecked\b/);
+    assert.match(html, /answer text may leave your device/);
     assert.match(html, /id="play"[^>]*aria-label="Read aloud"[^>]*>\s*<svg/);
     assert.match(html, /id="stop"[^>]*aria-label="Stop"[^>]*>\s*<svg/);
     assert.match(html, /id="back"[^>]*aria-label="Back 10 seconds"[^>]*>\s*<svg/);
@@ -66,7 +70,9 @@ test("serves protected session state and streams answer changes", async t => {
 test("local audio synthesis requires the canvas token and provides word timestamps", async t => {
     const calls = [];
     const speech = {
-        voices: async () => [{ name: "Local", lang: "en-US" }],
+        voices: async () => [{
+            id: "sapi:Local", name: "Local", lang: "en-US", engine: "windows-sapi",
+        }],
         render: async (voice, text) => {
             calls.push([voice, text]);
             return { audio: "V0FWRQ==", marks: [[0, 0.1], [6, 0.5]] };
@@ -78,7 +84,15 @@ test("local audio synthesis requires the canvas token and provides word timestam
     const token = url.searchParams.get("token");
     const endpoint = new URL("/api/audio", url);
     const headers = { "Content-Type": "application/json" };
-    const body = JSON.stringify({ voice: "Local", text: "Hello world" });
+    const body = JSON.stringify({ voice: "sapi:Local", text: "Hello world" });
+    const voicesResponse = await fetch(new URL("/api/voices", url), {
+        headers: { "x-read-aloud-token": token },
+    });
+    assert.deepEqual(await voicesResponse.json(), {
+        voices: [{
+            id: "sapi:Local", name: "Local", lang: "en-US", engine: "windows-sapi",
+        }],
+    });
     const unauthorized = await fetch(endpoint, { method: "POST", headers, body });
     assert.equal(unauthorized.status, 403);
     assert.deepEqual(calls, []);
@@ -87,5 +101,5 @@ test("local audio synthesis requires the canvas token and provides word timestam
     });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { audio: "V0FWRQ==", marks: [[0, 0.1], [6, 0.5]] });
-    assert.deepEqual(calls, [["Local", "Hello world"]]);
+    assert.deepEqual(calls, [["sapi:Local", "Hello world"]]);
 });

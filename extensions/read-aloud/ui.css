@@ -33,6 +33,13 @@ h1 {
 .controls label { display: grid; gap: 4px; min-width: 0; color: var(--text-color-muted, #656d76); font-size: var(--text-body-small, 12px); }
 .skip-buttons { grid-column: span 2; display: flex; flex-wrap: wrap; gap: 6px; }
 .controls .seek { grid-column: span 2; }
+.controls .online-voices {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+}
+.online-voices input { margin: 3px 0 0; }
 .controls label span { display: flex; justify-content: space-between; gap: 8px; }
 .controls select { min-width: 0; width: 100%; }
 select, input, button { font: inherit; color: inherit; }

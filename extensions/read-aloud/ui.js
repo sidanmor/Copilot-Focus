@@ -9,6 +9,7 @@ const stopButton = document.querySelector("#stop");
 const backButton = document.querySelector("#back");
 const forwardButton = document.querySelector("#forward");
 const voiceSelect = document.querySelector("#voice");
+const includeOnlineVoices = document.querySelector("#include-online-voices");
 const speed = document.querySelector("#speed");
 const position = document.querySelector("#position");
 const positionValue = document.querySelector("#position-value");
@@ -17,7 +18,7 @@ const useLatestButton = document.querySelector("#use-latest");
 const speech = window.speechSynthesis;
 const audio = new Audio();
 
-let localVoices = [];
+let windowsVoices = [];
 let audioUrl;
 let audioRequest;
 let markerFrame;
@@ -36,7 +37,7 @@ let playbackGeneration = 0;
 
 function updateControls() {
     const supported = speech && typeof SpeechSynthesisUtterance === "function";
-    const canRead = (localVoices.length || supported) && currentAnswer && ranges.length && voices.length;
+    const canRead = (windowsVoices.length || supported) && currentAnswer && ranges.length && voices.length;
     playButton.disabled = !canRead;
     const playLabel = isPlaying ? "Restart here" : "Read aloud";
     playButton.setAttribute("aria-label", playLabel);
@@ -50,7 +51,7 @@ function updateControls() {
 }
 
 function showStatus() {
-    if (!localVoices.length && (!speech || typeof SpeechSynthesisUtterance !== "function")) {
+    if (!windowsVoices.length && (!speech || typeof SpeechSynthesisUtterance !== "function")) {
         status.textContent = "Speech synthesis is not available in this canvas browser.";
     } else if (!voices.length) {
         status.textContent = "No local speech voices are available on this device.";
@@ -144,24 +145,41 @@ function receiveState(state) {
 }
 
 function refreshVoices() {
-    const previousVoice = selectedVoice?.name;
-    voices = localVoices.length ? localVoices :
-        speech?.getVoices().filter(voice => voice.localService === true) || [];
+    const previousVoice = selectedVoice?.id;
+    const browserVoices = speech?.getVoices() || [];
+    const installedNames = new Set(windowsVoices.map(voice => `${voice.name}\0${voice.lang}`));
+    const browserOptions = browserVoices
+        .filter(voice => voice.localService === true ||
+            (includeOnlineVoices.checked && voice.localService === false))
+        .filter(voice => voice.localService !== true ||
+            !installedNames.has(`${voice.name}\0${voice.lang}`))
+        .map(voice => ({
+            id: `browser:${voice.voiceURI}`,
+            name: voice.name,
+            lang: voice.lang,
+            engine: voice.localService === false ? "browser-online" : "browser-local",
+            browserVoice: voice,
+        }));
+    voices = [...windowsVoices, ...browserOptions];
     voiceSelect.replaceChildren();
     voices.forEach((voice, index) => {
         const option = document.createElement("option");
-        option.value = String(index);
-        option.textContent = `${voice.name} (${voice.lang})`;
+        option.value = voice.id;
+        const type = voice.engine === "windows-modern" ? " — Windows" :
+            voice.engine === "browser-online" ? " — online" : "";
+        option.textContent = `${voice.name} (${voice.lang})${type}`;
         voiceSelect.append(option);
     });
-    selectedVoice = voices.find(voice => voice.name === previousVoice) || voices[0];
-    if (selectedVoice) voiceSelect.value = String(voices.indexOf(selectedVoice));
+    selectedVoice = voices.find(voice => voice.id === previousVoice) ||
+        voices.find(voice => voice.engine === "windows-sapi" || voice.engine === "windows-modern") ||
+        voices[0];
+    if (selectedVoice) voiceSelect.value = selectedVoice.id;
     updateControls();
     if (!isPlaying) showStatus();
 }
 
 function playFrom(index) {
-    if (localVoices.length) {
+    if (selectedVoice?.engine.startsWith("windows-")) {
         void playLocal(index);
         return;
     }
@@ -172,7 +190,7 @@ function playFrom(index) {
     setActiveWord(index, true);
     const start = ranges[currentWord].start;
     const utterance = new SpeechSynthesisUtterance(spokenText.slice(start));
-    utterance.voice = selectedVoice;
+    utterance.voice = selectedVoice.browserVoice;
     utterance.rate = Number(speed.value);
     isPlaying = true;
     updateControls();
@@ -201,7 +219,7 @@ function stopPlayback() {
     audioRequest = undefined;
     const wasPlaying = isPlaying;
     isPlaying = false;
-    if (localVoices.length) {
+    if (audioUrl) {
         audio.pause();
         stopMarkerFrames();
         syncAudioPosition();
@@ -251,7 +269,7 @@ function seekToWord(index) {
 }
 
 async function playLocal(index) {
-    if (!currentAnswer || !ranges.length || !selectedVoice) return;
+    if (!currentAnswer || !ranges.length || !selectedVoice?.engine.startsWith("windows-")) return;
     if (!audioUrl) index ??= currentWord;
     stopPlayback();
     const generation = playbackGeneration;
@@ -265,7 +283,7 @@ async function playLocal(index) {
             const response = await fetch("/api/audio", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-read-aloud-token": token },
-                body: JSON.stringify({ voice: selectedVoice.name, text: spokenText }),
+                body: JSON.stringify({ voice: selectedVoice.id, text: spokenText }),
                 signal: controller.signal,
             });
             const rendered = await response.json();
@@ -296,7 +314,16 @@ for (const [button, delta] of [[backButton, -10], [forwardButton, 10]]) {
         seekAudio(skipTime(audio.currentTime, audio.duration, delta));
     });
 }
-audio.addEventListener("loadedmetadata", updateControls);
+audio.addEventListener("loadedmetadata", () => {
+    if (selectedVoice?.engine === "windows-modern" && !marks.length && Number.isFinite(audio.duration)) {
+        marks = ranges.map(({ start }, word) => ({
+            word,
+            time: audio.duration * start / Math.max(1, spokenText.length),
+        }));
+        syncAudioPosition();
+    }
+    updateControls();
+});
 audio.addEventListener("playing", () => {
     stopMarkerFrames();
     updateMarkerFrame();
@@ -328,7 +355,7 @@ function finishPlayback() {
     showStatus();
 }
 playButton.addEventListener("click", () => {
-    if (localVoices.length) void playLocal(isPlaying ? currentWord : undefined);
+    if (selectedVoice?.engine.startsWith("windows-")) void playLocal(isPlaying ? currentWord : undefined);
     else playFrom(Math.max(0, currentWord));
 });
 stopButton.addEventListener("click", () => {
@@ -336,25 +363,30 @@ stopButton.addEventListener("click", () => {
     showStatus();
 });
 voiceSelect.addEventListener("change", () => {
-    selectedVoice = voices[Number(voiceSelect.value)];
     const wasPlaying = isPlaying;
     const word = currentWord;
-    if (localVoices.length) {
+    stopPlayback();
+    clearAudio();
+    selectedVoice = voices.find(voice => voice.id === voiceSelect.value);
+    if (wasPlaying) playFrom(Math.max(0, word));
+});
+includeOnlineVoices.addEventListener("change", () => {
+    if (!includeOnlineVoices.checked && selectedVoice?.engine === "browser-online") {
         stopPlayback();
         clearAudio();
     }
-    if (wasPlaying) playFrom(Math.max(0, word));
+    refreshVoices();
 });
 speed.addEventListener("change", () => {
-    if (localVoices.length) audio.playbackRate = Number(speed.value);
+    if (selectedVoice?.engine.startsWith("windows-")) audio.playbackRate = Number(speed.value);
     else if (isPlaying) playFrom(currentWord);
 });
 position.addEventListener("input", () => {
     setActiveWord(Number(position.value));
-    if (localVoices.length) seekToWord(currentWord);
+    if (selectedVoice?.engine.startsWith("windows-")) seekToWord(currentWord);
 });
 position.addEventListener("change", () => {
-    if (!localVoices.length && isPlaying) playFrom(currentWord);
+    if (!selectedVoice?.engine.startsWith("windows-") && isPlaying) playFrom(currentWord);
 });
 answerPanel.addEventListener("click", event => {
     const word = event.target.closest("[data-word-index]");
@@ -388,7 +420,7 @@ async function connect() {
     if (!voiceResponse.ok) throw new Error(result.error);
     if (result.voices.length) {
         stopPlayback();
-        localVoices = result.voices;
+        windowsVoices = result.voices;
         refreshVoices();
     }
 }
