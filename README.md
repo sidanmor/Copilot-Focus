@@ -112,7 +112,9 @@ https://github.com/user-attachments/assets/77eff767-0559-4b95-b6c8-8a6dfe0e596f
 
 ### Read aloud: follow the answer word by word
 
-[Read aloud demo (26 sec, MP4)](docs/videos/read-aloud-walkthrough.mp4)
+https://github.com/user-attachments/assets/00ba8f21-7403-4513-b480-b4d8a3a8114b
+
+[Download MP4 (26 sec)](docs/videos/read-aloud-walkthrough.mp4)
 
 The walkthroughs use the real canvas renderers with synthetic chat data. The
 chat shell and panel placement are illustrative, not live Desktop capture.
