@@ -54,6 +54,7 @@ export async function readLatestResponseEvents(read, signal) {
 export function createAnswerStore(initialAnswer) {
     let answer = initialAnswer;
     let requestId, started = false, origin;
+    const messageTimes = new Map();
     let revision = 0;
     const listeners = new Set();
     return {
@@ -76,10 +77,19 @@ export function createAnswerStore(initialAnswer) {
             if (!message) return;
             const from = event.data.originatingMessageId;
             if (requestId && from && from !== requestId) return;
-            const messages = started && !(from && origin && from !== origin) ? [...answer.messages] : [];
+            const sameResponse = started && !(from && origin && from !== origin);
+            const messages = sameResponse ? [...answer.messages] : [];
+            if (!sameResponse) messageTimes.clear();
             const index = messages.findIndex(part => part.id === message.id);
-            if (index < 0) messages.push(message);
-            else messages[index] = message;
+            if (index < 0) {
+                // Live callbacks can deliver earlier updates after a later reply is already visible.
+                const time = Date.parse(event.timestamp);
+                messageTimes.set(message.id, time);
+                const next = messages.findIndex(part => messageTimes.get(part.id) > time);
+                messages.splice(next < 0 ? messages.length : next, 0, message);
+            } else {
+                messages[index] = message;
+            }
             started = true;
             origin = from || origin;
             this.set({ messages });

@@ -52,6 +52,23 @@ test("preserves source Markdown and ignores hidden analysis messages", () => {
     assert.equal(answerFromEvent({ type: "assistant.message", data: { content: markdown, phase: "final_answer" } }).text, markdown);
 });
 
+test("inserts a late update before the final reply without reordering simultaneous messages", () => {
+    const store = createAnswerStore();
+    const deliver = (id, phase, seconds) => store.observe({
+        type: "assistant.message",
+        id,
+        timestamp: `2026-12-19T14:29:${seconds}Z`,
+        data: { phase, content: `**${id}**` },
+    });
+    deliver("update-one", "commentary", "17.500");
+    deliver("final", "final_answer", "18.514");
+    deliver("update-two", "commentary", "18.327");
+    deliver("update-three", "commentary", "18.327");
+    deliver("update-two", "commentary", "19.000");
+    assert.deepEqual(store.snapshot().answer.messages, ["update-one", "update-two", "update-three", "final"]
+        .map(id => ({ id, text: `**${id}**` })));
+});
+
 test("does not return an answer from an expired history cursor", async () => {
     await assert.rejects(readLatestResponseEvents(async () => ({
         events: [],
