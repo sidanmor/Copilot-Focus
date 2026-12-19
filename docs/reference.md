@@ -6,28 +6,30 @@ alternatives, storage and platform limitations.
 
 A personal Copilot canvas that shows one session needing attention, with its
 parent and nested sessions. Uses documented Copilot theme tokens, not an arcade
-dashboard. One Focus plugin delivers **Focus** and **Next prompt suggestions**:
-work from the integrated cards in Focus, or open a session and use its own
-standalone cards. Canvas IDs remain `focus-arcade` and
-`next-prompt-suggestions` for existing panels.
+dashboard. One Focus plugin delivers **Focus**, **Next prompt suggestions** and
+**Read aloud**: work from the integrated cards in Focus, or open a session and
+use its own standalone cards or read its latest answer. Canvas IDs remain
+`focus-arcade` and `next-prompt-suggestions` for existing panels; **Read aloud**
+uses `read-aloud`.
 
 ## Appearance
 
-Both canvases and their open settings popovers follow Copilot Desktop's selected
-appearance automatically, without reloading or clearing drafts. The host mirrors
+Focus and Next prompt suggestions and their open settings popovers follow Copilot
+Desktop's selected appearance automatically, without reloading or clearing drafts.
+Read aloud follows the same theme tokens. The host mirrors
 `data-color-mode` and semantic CSS tokens into the isolated canvas document,
 as documented in the installed **create-canvas** authoring guide's **App theme
 tokens** contract. Shared CSS consumes those values without redefining host tokens;
 native controls use the resolved host light/dark mode, including external themes'
 `data-theme-tone`. Action text follows the theme's foreground instead of forcing
-the named blue palette. Both servers allow the host's inline theme stylesheets
+the named blue palette. All three servers allow the host's inline theme stylesheets
 through their shared content security policy; scripts remain restricted to the
 canvas's own origin. Supported theme variants
 retain the host's colors. Missing tokens use matching light/dark fallbacks;
 outside Desktop, browser/OS appearance provides the fallback. No canvas-specific
 appearance preference is saved.
 
-Both canvases use Copilot's mirrored type ramp: chat content, suggestion text and
+Focus and Next prompt suggestions use Copilot's mirrored type ramp: chat content, suggestion text and
 editors use body-medium (14px with approximately 20px leading in the observed
 Desktop chat), rather than the larger body-large role; controls use body-ui;
 secondary information uses the small/caption roles; headings and code use their
@@ -151,6 +153,20 @@ polling does not suppress that opening. Closing the standalone panel suppresses
 automatic reopening until reload; the command still opens it manually.
 Opening/navigating to an already-loaded session is not an extension completion
 event, so a panel closed earlier is not forced open on every navigation.
+
+Open **Read aloud** from Canvases in the chat you want to hear. It displays the
+visible assistant messages for the latest answered request in order, including
+updates before the final reply. It renders their Markdown and speaks the displayed text. Press
+**Read aloud** to start, **Stop** to keep the current position, and select a local
+voice and speed. Click a word or move the position slider to seek. While speaking,
+new messages for the same request are read after the current audio finishes.
+A response to a different request waits until you choose **Show latest answer**. The browser's
+speech-boundary events drive highlighting when browser speech is used. On Windows,
+installed system voices can generate audio locally with word timestamps; the
+skip buttons jump exactly ten seconds on that audio timeline, clamped to the start
+or end, regardless of playback speed. Without seekable audio, the skip buttons
+are disabled and playback uses browser-provided local voices. Answer text goes
+only over the authenticated loopback connection. Playback stops when the canvas closes.
 
 Canvas placement (left/right) is controlled by Copilot Desktop. The public canvas
 API has no placement option; Focus does not force the standalone panel to the

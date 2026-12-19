@@ -7,13 +7,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { PluginUpdates, compareVersions, updateCommand } from "./updates.mjs";
 
 const day = 86400000;
+const installedVersion = "1.1.0";
 const release = (tag = "v1.2.0") => Response.json({
     tag_name: tag, draft: false, prerelease: false, html_url: "https://example.invalid/untrusted",
 });
 async function fixture(t, options = {}) {
     const directory = await mkdtemp(join(tmpdir(), "focus-updates-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    return new PluginUpdates({ directory, installedVersion: "1.1.0", ...options });
+    return new PluginUpdates({ directory, installedVersion, ...options });
 }
 
 test("semantic version ordering handles numeric identifiers, prereleases and build metadata", () => {
@@ -45,7 +46,7 @@ test("independent sessions share a daily reservation, cache, persistent dismissa
             return release(tag);
         },
     });
-    const second = new PluginUpdates({ directory: first.directory, now: () => clock,
+    const second = new PluginUpdates({ directory: first.directory, installedVersion, now: () => clock,
         fetchRelease: () => { assert.fail("A second session must not fetch within the shared daily window."); } });
     const checking = first.check();
     while (!calls) await delay(5);
@@ -59,7 +60,7 @@ test("independent sessions share a daily reservation, cache, persistent dismissa
     assert.equal(available.update.url, "https://github.com/sidanmor/Copilot-Focus/releases/tag/v1.2.0");
     await second.dismiss("1.2.0");
     assert.equal((await first.status()).update, null);
-    assert.equal((await new PluginUpdates({ directory: first.directory }).status()).update, null);
+    assert.equal((await new PluginUpdates({ directory: first.directory, installedVersion }).status()).update, null);
     await first.check();
     assert.equal(calls, 1);
     clock += day;
@@ -89,7 +90,7 @@ test("dismissal stays responsive during a check and is not overwritten by its re
     const checking = updates.check();
     await requestStarted;
     t.after(() => unblock());
-    const other = new PluginUpdates({ directory: updates.directory });
+    const other = new PluginUpdates({ directory: updates.directory, installedVersion });
     await other.dismiss("1.2.0");
     unblock();
     await checking;
@@ -102,7 +103,7 @@ test("a repository without releases is cached normally without an update or erro
     await updates.check();
     await updates.check();
     assert.equal(calls, 1);
-    assert.deepEqual(await updates.status(), { installedVersion: "1.1.0", update: null, error: null });
+    assert.deepEqual(await updates.status(), { installedVersion, update: null, error: null });
 });
 
 test("activation starts checks without waiting for HTTP and logs failures independently", async t => {

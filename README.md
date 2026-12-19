@@ -1,11 +1,13 @@
 # Focus for Copilot
 
-Two canvases in one plugin for the **GitHub Copilot desktop app**:
+Three canvases in one plugin for the **GitHub Copilot desktop app**:
 
 - **Focus** brings forward a session that needs you, with related sessions,
   conversation context and integrated next-prompt suggestions.
 - **Next prompt suggestions** offers follow-up cards beside an individual chat.
   Copy one, edit it first, or explicitly send it to that conversation.
+- **Read aloud** reads the latest response in the current chat, including earlier
+  updates for the same request, with local voices and word highlighting.
 
 ## Install
 
@@ -29,8 +31,8 @@ or drafts. Use one installation source so duplicate engines do not run.
 ## Updates
 
 Subscribe to **Watch → Custom → Releases** on this repository for announcements.
-Both canvases show a dismissible notice when a newer stable GitHub Release is
-available, with release notes and this command:
+Focus and Next prompt suggestions show a dismissible notice when a newer stable
+GitHub Release is available, with release notes and this command:
 
 ```powershell
 copilot plugin update focus@sidanmor-focus
@@ -38,7 +40,7 @@ copilot plugin update focus@sidanmor-focus
 
 Reload extensions in existing sessions or restart Copilot Desktop afterward.
 The background check is shared across local sessions and cached for 24 hours;
-dismissing a version hides it in both canvases, but not future releases.
+dismissing a version hides it in both views, but not future releases.
 Nothing is installed automatically. Older installations must update once to
 version 1.1.0 or later before they can show these notices.
 
@@ -60,11 +62,13 @@ Nothing sends or approves automatically. Native cards send only when you choose;
 Focus's **Use prompt** fallback only fills a draft. Copilot Desktop controls panel
 placement, including left/right. AI ranking and suggestion generation may consume
 additional Copilot usage; bounded conversation context is sent to Copilot's model
-service.
+service. Read aloud uses installed Windows voices for seekable audio, or
+browser-provided local voices where seekable audio is unavailable. It does not
+send answer text to a speech service.
 
-Both canvases automatically follow the app's selected appearance, including
-changes while open and their floating settings windows. There is no separate
-canvas theme preference.
+All three canvases automatically follow the app's selected appearance, including
+changes while open. The two suggestion/focus views also share their floating
+settings windows. There is no separate canvas theme preference.
 
 **Suggestion settings**, beside **Auto (this session)** in either canvas, are shared
 across both views and reloads, separately from Focus's session-ranking Settings.
@@ -80,7 +84,19 @@ instructions; do not enter secrets. Preferences are stored locally under
 `COPILOT_HOME/extension-data/next-prompt-suggestions/settings.json` (default
 `~/.copilot`). Model discovery failures show a retry option; Auto stays usable.
 
-## Watch: two short walkthroughs
+### Read aloud: listen to a chat response
+
+1. In the chat you want to hear, open **Canvases → Read aloud**. The canvas
+   shows the assistant's updates and final reply for the latest answered request
+   in chat order, with Markdown formatting.
+2. Choose a **Voice** and **Speed** (0.5×–2×), then press the **Read aloud**
+   triangle. The highlight follows the spoken word **in the canvas**, not in
+   the chat itself. Press the **Stop** square to stop and keep your place.
+3. Use the **Position** slider to seek by word, or click a word to start reading
+   there. The curved **10** arrows jump back or forward by ten seconds when
+   seekable Windows audio is available.
+
+## Watch: short walkthroughs
 
 ### Focus: choose and review a session
 
@@ -94,11 +110,15 @@ https://github.com/user-attachments/assets/77eff767-0559-4b95-b6c8-8a6dfe0e596f
 
 [Download MP4 (37 sec)](docs/videos/next-prompts-walkthrough.mp4)
 
-Captioned recordings narrated with **en-US-AndrewMultilingualNeural**, using
-the **real current canvas renderers** with
-synthetic sessions, model results and safe mocked handlers. The chat shell and
-right-side layout are illustrative, not live Desktop capture. No real prompts
-were sent. [Recording details](docs/walkthroughs.md).
+### Read aloud: follow the answer word by word
+
+[Read aloud demo (26 sec, MP4)](docs/videos/read-aloud-walkthrough.mp4)
+
+The walkthroughs use the real canvas renderers with synthetic chat data. The
+chat shell and panel placement are illustrative, not live Desktop capture.
+Focus and Next prompts use **en-US-AndrewMultilingualNeural** narration; the
+Read aloud video plays the canvas's local Windows speech.
+[Recording details](docs/walkthroughs.md).
 
 See the [technical reference](docs/reference.md) for alternative installation,
 troubleshooting, privacy/storage details and development checks.
