@@ -1,47 +1,59 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    answerFromEvent, createAnswerStore, readLatestAnswer, readableText, skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges,
+    answerFromEvent, createAnswerStore, readLatestResponseEvents, skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges,
 } from "./answer.mjs";
 
-test("selects only the latest primary final answer from event history", async () => {
+test("loads all visible messages for the latest answered request across history pages", async () => {
     const calls = [];
     const pages = [
         {
             events: [
                 { type: "assistant.message", data: { content: "tool output", toolRequests: [{}] } },
                 { type: "assistant.message", agentId: "child", data: { content: "child answer" } },
-                { type: "assistant.message", data: { content: "still working", phase: "commentary" } },
+                { type: "assistant.message", id: "final", data: { content: "**The answer.**", phase: "final" } },
+                { type: "user.message", id: "pending", data: {} },
             ],
             hasMore: true,
             cursor: "older",
         },
         {
             events: [
-                { type: "assistant.message", id: "answer-1", data: { content: "**The answer.**", phase: "final" } },
+                { type: "assistant.message", id: "older", data: { content: "Older answer" } },
+                { type: "user.message", id: "request", data: {} },
+                { type: "assistant.message", id: "update", data: {
+                    content: "## First update", phase: "commentary", toolRequests: [{}],
+                } },
                 { type: "assistant.message", id: "draft", data: { content: "unfinished", phase: "analysis" } },
             ],
             hasMore: false,
         },
     ];
-    const answer = await readLatestAnswer(async input => {
+    const events = await readLatestResponseEvents(async input => {
         calls.push(input);
         return pages.shift();
     });
-    assert.deepEqual(answer, { id: "answer-1", text: "The answer." });
+    const store = createAnswerStore();
+    events.forEach(event => store.observe(event));
+    assert.deepEqual(store.snapshot().answer.messages, [
+        { id: "update", text: "## First update" },
+        { id: "final", text: "**The answer.**" },
+    ]);
+    store.observe({ type: "assistant.message", id: "new", data: { content: "New answer" } });
+    assert.deepEqual(store.snapshot().answer.messages, [{ id: "new", text: "New answer" }]);
     assert.equal(calls.length, 2);
     assert.equal(calls[0].agentScope, "primary");
     assert.equal(calls[1].cursor, "older");
 });
 
-test("formats Markdown as safe readable text and ignores non-final messages", () => {
-    assert.equal(readableText("# **Title**\n\n- [Open](https://example.test) `now`"), "Title\n\nOpen now");
+test("preserves source Markdown and ignores hidden analysis messages", () => {
     assert.equal(answerFromEvent({ type: "assistant.message", data: { content: "hidden", phase: "analysis" } }), undefined);
-    assert.equal(answerFromEvent({ type: "assistant.message", data: { content: "answer", phase: "final_answer" } }).text, "answer");
+    const markdown = "# **Title**\n\n- [Open](https://example.test) `now`";
+    assert.equal(answerFromEvent({ type: "assistant.message", data: { content: markdown, phase: "final_answer" } }).text, markdown);
 });
 
 test("does not return an answer from an expired history cursor", async () => {
-    await assert.rejects(readLatestAnswer(async () => ({
+    await assert.rejects(readLatestResponseEvents(async () => ({
         events: [],
         hasMore: false,
         cursorStatus: "expired",

@@ -6,7 +6,7 @@ Three canvases in one plugin for the **GitHub Copilot desktop app**:
   conversation context and integrated next-prompt suggestions.
 - **Next prompt suggestions** offers follow-up cards beside an individual chat.
   Copy one, edit it first, or explicitly send it to that conversation.
-- **Read aloud** reads the latest completed answer in the current chat, with
+- **Read aloud** reads the latest response in the current chat, including earlier updates for the same request, with
   local voice selection, speed control, word highlighting and click-to-seek.
 
 ## Install
@@ -57,7 +57,7 @@ version 1.1.0 or later before they can show these notices.
    `/next-prompts open`. The panel can also open automatically after a completed answer.
    **Copy** never sends; **Edit** lets you revise before sending.
    **More ideas** adds cards (up to six); **Regenerate** replaces them.
-4. Open **Read aloud** from **Canvases** to see the latest completed answer.
+4. Open **Read aloud** from **Canvases** to see the latest response in order, with Markdown formatting.
    Choose a local voice and a speed from the **Speed** dropdown, then press
    **Read aloud**. The moving word highlight follows speech; use the position
    slider or click a word to seek. On Windows, **-10 seconds** and **+10 seconds**

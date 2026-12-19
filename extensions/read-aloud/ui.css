@@ -58,7 +58,13 @@ button:disabled, select:disabled { opacity: .55; cursor: not-allowed; }
     background: var(--true-color-blue-muted, #ddf4ff);
 }
 #answer { margin-top: 16px; overflow-wrap: anywhere; }
-#answer .answer-text { white-space: pre-wrap; }
+#answer .answer-message + .answer-message {
+    margin-top: 16px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color-default, #d0d7de);
+}
+#answer pre { overflow: auto; }
+#answer a { color: var(--true-color-blue, #0969da); }
 #answer .word { border-radius: 3px; cursor: pointer; }
 #answer .word:hover { background: var(--true-color-blue-muted, #ddf4ff); }
 #answer .word.active {

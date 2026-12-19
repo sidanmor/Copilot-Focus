@@ -1,4 +1,5 @@
 import { skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges } from "./answer.mjs";
+import { renderConversation } from "./conversation.js";
 
 const token = new URLSearchParams(location.search).get("token");
 const status = document.querySelector("#status");
@@ -22,6 +23,7 @@ let audioRequest;
 let markerFrame;
 let marks = [];
 let currentAnswer;
+let spokenText = "";
 let pendingAnswer;
 let ranges = [];
 let wordElements = [];
@@ -53,7 +55,7 @@ function showStatus() {
     } else if (!voices.length) {
         status.textContent = "No local speech voices are available on this device.";
     } else if (!currentAnswer) {
-        status.textContent = "No completed assistant answer is available yet.";
+        status.textContent = "No assistant reply is available yet.";
     } else if (!isPlaying) {
         status.textContent = "Ready. Choose a voice and press Read aloud.";
     }
@@ -76,41 +78,63 @@ function renderAnswer(answer) {
     currentAnswer = answer;
     pendingAnswer = undefined;
     currentWord = -1;
-    ranges = wordRanges(answer.text);
+    spokenText = "";
+    ranges = [];
     wordElements = [];
+    newAnswerNotice.hidden = true;
+
+    const fragment = document.createDocumentFragment();
+    for (const message of answer.messages) {
+        const section = document.createElement("section");
+        section.className = "answer-message";
+        renderConversation(section, message.text);
+        markupWords(section);
+        fragment.append(section);
+    }
+    answerPanel.replaceChildren(fragment);
     position.max = String(Math.max(0, ranges.length - 1));
     position.value = "0";
     positionValue.value = ranges.length ? `1 / ${ranges.length}` : "0 / 0";
-    newAnswerNotice.hidden = true;
-
-    const text = answer.text;
-    const fragment = document.createDocumentFragment();
-    let offset = 0;
-    for (let index = 0; index < ranges.length; index++) {
-        const range = ranges[index];
-        if (range.start > offset) fragment.append(document.createTextNode(text.slice(offset, range.start)));
-        const word = document.createElement("span");
-        word.className = "word";
-        word.dataset.wordIndex = String(index);
-        word.textContent = text.slice(range.start, range.end);
-        fragment.append(word);
-        wordElements.push(word);
-        offset = range.end;
-    }
-    if (offset < text.length) fragment.append(document.createTextNode(text.slice(offset)));
-    answerPanel.replaceChildren(fragment);
     updateControls();
     showStatus();
 }
 
+function markupWords(element) {
+    for (const child of [...element.childNodes]) {
+        if (child.nodeType === Node.ELEMENT_NODE) {
+            if (child.matches(".code-heading")) continue;
+            markupWords(child);
+            if (child.matches("p, li, pre, blockquote, h1, h2, h3, h4")) spokenText += "\n";
+            continue;
+        }
+        if (child.nodeType !== Node.TEXT_NODE) continue;
+        const text = child.data;
+        const words = document.createDocumentFragment();
+        let offset = 0;
+        for (const { start, end } of wordRanges(text)) {
+            words.append(text.slice(offset, start));
+            const word = document.createElement("span");
+            word.className = "word";
+            word.dataset.wordIndex = String(ranges.length);
+            word.textContent = text.slice(start, end);
+            words.append(word);
+            ranges.push({ start: spokenText.length + start, end: spokenText.length + end });
+            wordElements.push(word);
+            offset = end;
+        }
+        words.append(text.slice(offset));
+        child.replaceWith(words);
+        spokenText += text;
+    }
+}
+
 function receiveState(state) {
-    if (!state || !Number.isInteger(state.revision) || state.revision < revision) return;
+    if (!state || !Number.isInteger(state.revision) || state.revision <= revision) return;
     revision = state.revision;
     if (!state.answer) {
         if (!currentAnswer) showStatus();
         return;
     }
-    if (state.answer.id === currentAnswer?.id && state.answer.text === currentAnswer?.text) return;
     if (isPlaying) {
         pendingAnswer = state.answer;
         newAnswerNotice.hidden = false;
@@ -147,7 +171,7 @@ function playFrom(index) {
     speech.cancel();
     setActiveWord(index, true);
     const start = ranges[currentWord].start;
-    const utterance = new SpeechSynthesisUtterance(currentAnswer.text.slice(start));
+    const utterance = new SpeechSynthesisUtterance(spokenText.slice(start));
     utterance.voice = selectedVoice;
     utterance.rate = Number(speed.value);
     isPlaying = true;
@@ -160,9 +184,7 @@ function playFrom(index) {
     };
     utterance.onend = () => {
         if (generation !== playbackGeneration) return;
-        isPlaying = false;
-        updateControls();
-        showStatus();
+        finishPlayback();
     };
     utterance.onerror = event => {
         if (generation !== playbackGeneration) return;
@@ -243,7 +265,7 @@ async function playLocal(index) {
             const response = await fetch("/api/audio", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-read-aloud-token": token },
-                body: JSON.stringify({ voice: selectedVoice.name, text: currentAnswer.text }),
+                body: JSON.stringify({ voice: selectedVoice.name, text: spokenText }),
                 signal: controller.signal,
             });
             const rendered = await response.json();
@@ -289,8 +311,22 @@ for (const event of ["seeked", "timeupdate"]) {
 }
 audio.addEventListener("ended", () => {
     stopPlayback();
-    showStatus();
+    finishPlayback();
 });
+function finishPlayback() {
+    isPlaying = false;
+    const previous = currentAnswer?.messages;
+    const next = pendingAnswer?.messages;
+    if (previous && next?.length > previous.length &&
+        previous.every(({ id, text }, index) => id === next[index].id && text === next[index].text)) {
+        const resumeWord = ranges.length;
+        renderAnswer(pendingAnswer);
+        if (resumeWord < ranges.length) playFrom(resumeWord);
+        return;
+    }
+    updateControls();
+    showStatus();
+}
 playButton.addEventListener("click", () => {
     if (localVoices.length) void playLocal(isPlaying ? currentWord : undefined);
     else playFrom(Math.max(0, currentWord));
@@ -322,7 +358,7 @@ position.addEventListener("change", () => {
 });
 answerPanel.addEventListener("click", event => {
     const word = event.target.closest("[data-word-index]");
-    if (word) playFrom(Number(word.dataset.wordIndex));
+    if (word && !event.target.closest("a")) playFrom(Number(word.dataset.wordIndex));
 });
 useLatestButton.addEventListener("click", () => {
     if (pendingAnswer) renderAnswer(pendingAnswer);

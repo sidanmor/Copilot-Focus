@@ -1,44 +1,35 @@
 function isReadableAnswer(event) {
     if (event?.type !== "assistant.message" || event.agentId || event.checkpoint ||
-        typeof event.data?.content !== "string" || !event.data.content.trim() ||
-        event.data.toolRequests?.length) return false;
-    return !event.data.phase || ["final", "final_answer"].includes(event.data.phase);
+        typeof event.data?.content !== "string" || !event.data.content.trim()) return false;
+    return event.data.phase ? ["commentary", "final", "final_answer"].includes(event.data.phase) :
+        !event.data.toolRequests?.length;
 }
 
-export function readableText(markdown) {
-    return markdown
-        .replace(/\r\n?/g, "\n")
-        .replace(/```[^\n]*\n([\s\S]*?)```/g, "$1")
-        .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
-        .replace(/^[ \t]*>[ \t]?/gm, "")
-        .replace(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/gm, "")
-        .replace(/(\*\*|__|~~|`)/g, "")
-        .replace(/(?<!\*)\*(?!\*)/g, "")
-        .replace(/\\([\\`*_{}\[\]()#+.!|>~-])/g, "$1")
-        .trim();
+function isRequest(event) {
+    return event.type === "user.message" && !event.agentId && !event.checkpoint &&
+        !event.data.isAutopilotContinuation && !event.data.source?.startsWith("agent");
 }
 
 export function answerFromEvent(event) {
     if (!isReadableAnswer(event)) return undefined;
-    const text = readableText(event.data.content);
-    if (!text) return undefined;
+    const text = event.data.content;
     return {
         id: event.data.messageId || event.id || `${event.timestamp || ""}:${text}`,
         text,
     };
 }
 
-export async function readLatestAnswer(read, signal) {
+export async function readLatestResponseEvents(read, signal) {
     let cursor;
+    const events = [];
+    let found = false;
     for (;;) {
         signal?.throwIfAborted();
         const page = await read({
             direction: "backward",
             view: "history",
             max: 30,
-            types: ["assistant.message"],
+            types: ["user.message", "assistant.message"],
             agentScope: "primary",
             includeEphemeral: false,
             ...(cursor === undefined ? {} : { cursor }),
@@ -47,9 +38,12 @@ export async function readLatestAnswer(read, signal) {
         if (page.cursorStatus === "expired") {
             throw new Error("Conversation history changed while loading the current answer.");
         }
-        const answer = page.events.findLast(event => answerFromEvent(event));
-        if (answer) return answerFromEvent(answer);
-        if (!page.hasMore) return undefined;
+        for (const event of page.events.toReversed()) {
+            events.push(event);
+            found ||= isReadableAnswer(event);
+            if (found && isRequest(event)) return events.reverse();
+        }
+        if (!page.hasMore) return events.reverse();
         if (!page.cursor || page.cursor === cursor) {
             throw new Error("Conversation history did not advance to an older page.");
         }
@@ -59,16 +53,36 @@ export async function readLatestAnswer(read, signal) {
 
 export function createAnswerStore(initialAnswer) {
     let answer = initialAnswer;
+    let requestId, started = false, origin;
     let revision = 0;
     const listeners = new Set();
     return {
         snapshot: () => ({ answer, revision }),
         set(nextAnswer) {
-            if (!nextAnswer || (answer?.id === nextAnswer.id && answer.text === nextAnswer.text)) return false;
+            if (!nextAnswer || JSON.stringify(answer) === JSON.stringify(nextAnswer)) return false;
             answer = nextAnswer;
             const state = { answer, revision: ++revision };
             for (const listener of listeners) listener(state);
             return true;
+        },
+        observe(event) {
+            if (isRequest(event)) {
+                requestId = event.data.messageId || event.id;
+                started = false;
+                origin = undefined;
+                return;
+            }
+            const message = answerFromEvent(event);
+            if (!message) return;
+            const from = event.data.originatingMessageId;
+            if (requestId && from && from !== requestId) return;
+            const messages = started && !(from && origin && from !== origin) ? [...answer.messages] : [];
+            const index = messages.findIndex(part => part.id === message.id);
+            if (index < 0) messages.push(message);
+            else messages[index] = message;
+            started = true;
+            origin = from || origin;
+            this.set({ messages });
         },
         subscribe(listener) {
             listeners.add(listener);

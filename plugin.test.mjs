@@ -114,6 +114,9 @@ test("the marketplace plugin loads all canvases from a self-contained copy", asy
     assert.equal(readStateResponse.status, 200);
     assert.deepEqual(await readStateResponse.json(), { revision: 0 });
     const readAloudListener = eventHandlers.get("assistant.message").at(-1);
+    readAloudListener({ type: "assistant.message", id: "first-update", data: {
+        messageId: "first-update", content: "## First update", phase: "commentary",
+    } });
     readAloudListener({ type: "assistant.message", id: "latest-answer", data: {
         messageId: "latest-answer", content: "A **new** answer.", phase: "final",
     } });
@@ -121,8 +124,11 @@ test("the marketplace plugin loads all canvases from a self-contained copy", asy
         headers: { "x-read-aloud-token": new URL(readPanel.url).searchParams.get("token") },
     });
     assert.deepEqual(await updatedReadState.json(), {
-        answer: { id: "latest-answer", text: "A new answer." },
-        revision: 1,
+        answer: { messages: [
+            { id: "first-update", text: "## First update" },
+            { id: "latest-answer", text: "A **new** answer." },
+        ] },
+        revision: 2,
     });
     assert.equal((await fetch(new URL("statistics-ui.js", focusPanel.url))).status, 200);
     for (const name of ["settings-ui.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {

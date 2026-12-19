@@ -155,10 +155,12 @@ Opening/navigating to an already-loaded session is not an extension completion
 event, so a panel closed earlier is not forced open on every navigation.
 
 Open **Read aloud** from Canvases in the chat you want to hear. It displays the
-latest completed primary assistant answer and follows new completed answers. Press
+visible assistant messages for the latest answered request in order, including
+updates before the final reply. It renders their Markdown and speaks the displayed text. Press
 **Read aloud** to start, **Stop** to keep the current position, and select a local
 voice and speed. Click a word or move the position slider to seek. While speaking,
-a newer answer is held until you choose **Show latest answer**. The browser's
+new messages for the same request are read after the current audio finishes.
+A response to a different request waits until you choose **Show latest answer**. The browser's
 speech-boundary events drive highlighting when browser speech is used. On Windows,
 installed system voices can generate audio locally with word timestamps; the
 skip buttons jump exactly ten seconds on that audio timeline, clamped to the start
