@@ -133,7 +133,7 @@ test("serves protected canvas with CSP and allows session-local enable/disable",
 test("update endpoints require authentication, reject stale dismissal and never affect suggestions", async t => {
     const directory = await mkdtemp(join(tmpdir(), "focus-update-api-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const updates = new PluginUpdates({ directory, fetchRelease: async () =>
+    const updates = new PluginUpdates({ directory, installedVersion: "1.1.0", fetchRelease: async () =>
         Response.json({ tag_name: "v1.2.0", draft: false, prerelease: false }) });
     await updates.check();
     const { url, headers, post, controller, sent } = await fixture(t, { updates });
