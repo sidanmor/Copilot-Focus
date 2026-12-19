@@ -6,8 +6,8 @@ Three canvases in one plugin for the **GitHub Copilot desktop app**:
   conversation context and integrated next-prompt suggestions.
 - **Next prompt suggestions** offers follow-up cards beside an individual chat.
   Copy one, edit it first, or explicitly send it to that conversation.
-- **Read aloud** reads the latest response in the current chat, including earlier updates for the same request, with
-  local voice selection, speed control, word highlighting and click-to-seek.
+- **Read aloud** reads the latest response in the current chat, including earlier
+  updates for the same request, with local voices and word highlighting.
 
 ## Install
 
@@ -57,11 +57,6 @@ version 1.1.0 or later before they can show these notices.
    `/next-prompts open`. The panel can also open automatically after a completed answer.
    **Copy** never sends; **Edit** lets you revise before sending.
    **More ideas** adds cards (up to six); **Regenerate** replaces them.
-4. Open **Read aloud** from **Canvases** to see the latest response in order, with Markdown formatting.
-   Choose a local voice and a speed from the **Speed** dropdown, then press
-   **Read aloud**. The moving word highlight follows speech; use the position
-   slider or click a word to seek. On Windows, **-10 seconds** and **+10 seconds**
-   jump through the generated audio.
 
 Nothing sends or approves automatically. Native cards send only when you choose;
 Focus's **Use prompt** fallback only fills a draft. Copilot Desktop controls panel
@@ -89,7 +84,19 @@ instructions; do not enter secrets. Preferences are stored locally under
 `COPILOT_HOME/extension-data/next-prompt-suggestions/settings.json` (default
 `~/.copilot`). Model discovery failures show a retry option; Auto stays usable.
 
-## Watch: two short walkthroughs
+### Read aloud: listen to a chat response
+
+1. In the chat you want to hear, open **Canvases → Read aloud**. The canvas
+   shows the assistant's updates and final reply for the latest answered request
+   in chat order, with Markdown formatting.
+2. Choose a **Voice** and **Speed** (0.5×–2×), then press the **Read aloud**
+   triangle. The highlight follows the spoken word **in the canvas**, not in
+   the chat itself. Press the **Stop** square to stop and keep your place.
+3. Use the **Position** slider to seek by word, or click a word to start reading
+   there. The curved **10** arrows jump back or forward by ten seconds when
+   seekable Windows audio is available.
+
+## Watch: short walkthroughs
 
 ### Focus: choose and review a session
 
@@ -103,11 +110,15 @@ https://github.com/user-attachments/assets/77eff767-0559-4b95-b6c8-8a6dfe0e596f
 
 [Download MP4 (37 sec)](docs/videos/next-prompts-walkthrough.mp4)
 
-Captioned recordings narrated with **en-US-AndrewMultilingualNeural**, using
-the **real current canvas renderers** with
-synthetic sessions, model results and safe mocked handlers. The chat shell and
-right-side layout are illustrative, not live Desktop capture. No real prompts
-were sent. [Recording details](docs/walkthroughs.md).
+### Read aloud: follow the answer word by word
+
+[Read aloud demo (26 sec, MP4)](docs/videos/read-aloud-walkthrough.mp4)
+
+The walkthroughs use the real canvas renderers with synthetic chat data. The
+chat shell and panel placement are illustrative, not live Desktop capture.
+Focus and Next prompts use **en-US-AndrewMultilingualNeural** narration; the
+Read aloud video plays the canvas's local Windows speech.
+[Recording details](docs/walkthroughs.md).
 
 See the [technical reference](docs/reference.md) for alternative installation,
 troubleshooting, privacy/storage details and development checks.

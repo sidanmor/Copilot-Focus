@@ -1,25 +1,31 @@
 # Walkthrough recording notes
 
-These are narrated, captioned browser recordings, not live Copilot Desktop captures.
-Both use this repository's actual HTML, CSS and JavaScript renderers with
+These are captioned browser recordings, not live Copilot Desktop captures.
+They use this repository's actual HTML, CSS and JavaScript renderers with
 synthetic local data and mocked desktop/model handlers. The Next prompts
 walkthrough also uses the `provider/suggestions.mjs` controller.
 An illustrative shell supplies the title, step captions
-and, in the second video, a representative chat beside the actual suggestions
-canvas. Right-side placement is illustrative; the app controls real placement.
+and, for Next prompts and Read aloud, a sample chat beside the canvas.
+Right-side placement is illustrative; the app controls real placement.
 
 | Video | Workflow |
 | --- | --- |
 | [Focus](videos/focus-walkthrough.mp4) | Purpose, optional calendar window, estimated reading/response time, attention/priority/context-switch signals, and included sessions/soft ranking guidance in Focus Settings. |
 | [Next prompt suggestions](videos/next-prompts-walkthrough.mp4) | Completed-answer cards beside a chat, Copy, Edit and Cancel, More ideas, and Regenerate. |
+| [Read aloud](videos/read-aloud-walkthrough.mp4) | Open the canvas, play and stop, follow the moving word highlight, skip ten seconds, and start from a selected word. |
 
-The files are H.264 MP4, 1600 x 1000, 25 fps: Focus is 39.20 seconds and Next
-prompts is 37.40 seconds. Both have burned-in English step captions,
+Focus and Next prompts are H.264 MP4, 1600 x 1000, 25 fps: Focus is 39.20 seconds
+and Next prompts is 37.40 seconds. Both have burned-in English step captions,
 web-optimized metadata and **en-US-AndrewMultilingualNeural** narration. The
 Next prompts walkthrough is unchanged; Focus was re-recorded from the current
 renderer. Watch fullscreen for small control
 labels. Browser zoom improves legibility without changing renderer source.
 The preview PNGs remain frames from these visual tracks.
+
+Read aloud is a 26-second H.264 MP4, 1440 x 810, with English step captions.
+Its sound is the canvas's local Microsoft David Desktop voice reading the
+sample response, not a separate narration. The recording steps through the
+local audio timeline to align the word highlight with playback.
 
 ## Rebuild the narration
 
