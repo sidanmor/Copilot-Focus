@@ -3,12 +3,12 @@
   "owner": { "name": "sidanmor" },
   "metadata": {
     "description": "Focus, next-prompt suggestions, and read-aloud for the GitHub Copilot app.",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "plugins": [{
     "name": "focus",
     "description": "Focus attention, standalone per-session next-prompt cards, and local chat read-aloud.",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "source": "./"
   }]
 }
