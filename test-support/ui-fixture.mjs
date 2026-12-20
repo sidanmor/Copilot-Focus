@@ -68,12 +68,29 @@ for (const item of roster) {
     controllers.set(item.id, controller);
 }
 const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models, updates });
-const readAloud = await startReadAloudServer(createAnswerStore({ messages: [{ id: "sample", text: "A sample answer." }] }), {
+const readAloudSettings = new ReadAloudSettings(join(directory, "read-aloud"));
+const previewWave = Buffer.alloc(44 + 1600);
+previewWave.write("RIFF", 0);
+previewWave.writeUInt32LE(previewWave.length - 8, 4);
+previewWave.write("WAVEfmt ", 8);
+previewWave.writeUInt32LE(16, 16);
+previewWave.writeUInt16LE(1, 20);
+previewWave.writeUInt16LE(1, 22);
+previewWave.writeUInt32LE(8000, 24);
+previewWave.writeUInt32LE(16000, 28);
+previewWave.writeUInt16LE(2, 32);
+previewWave.writeUInt16LE(16, 34);
+previewWave.write("data", 36);
+previewWave.writeUInt32LE(previewWave.length - 44, 40);
+const previewSpeech = {
     voices: async () => [
         { id: "mark", name: "Microsoft Mark - English (United States)", lang: "en-US", engine: "windows-modern" },
         { id: "fixture", name: "Fixture Voice", lang: "en-US", engine: "windows-sapi" },
     ],
-}, new ReadAloudSettings(join(directory, "read-aloud")));
+    render: async () => ({ audio: previewWave.toString("base64"), marks: [] }),
+};
+const readAloud = await startReadAloudServer(createAnswerStore({ messages: [{ id: "sample", text: "A sample answer." }] }),
+    previewSpeech, readAloudSettings);
 const histories = roster.map(item => ({ sessionId: item.id, user: "Prepare this for review.", assistant: "Here is the requested deliverable.", timestamp: new Date().toISOString() }));
 const assessments = roster.map(item => ({ sessionId: item.id, needsAttention: true, confidence: "high",
     evidence: evidenceFor(item, histories.find(row => row.sessionId === item.id)) }));
@@ -145,15 +162,19 @@ const server = createServer(async (req, res) => {
         }
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
-            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "statistics-ui.js", "selection.mjs", "navigation.mjs", "style.css",
+            if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "statistics-ui.js", "focus-read-aloud.js",
+                "extensions/read-aloud/answer.mjs", "selection.mjs", "navigation.mjs", "style.css",
                 "provider/settings-ui.js", "provider/settings-popover.js", "provider/preferences-schema.js", "provider/settings.css", "provider/update-ui.js"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
-            res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": canvasContentSecurityPolicy });
+            res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": `${canvasContentSecurityPolicy}; media-src blob:` });
             return res.end(body);
         }
         let body = ""; for await (const chunk of req) body += chunk;
         const { action, input = {} } = JSON.parse(body);
+        if (action === "read_aloud_settings") return json(await readAloudSettings.read());
+        if (action === "read_aloud_voices") return json({ voices: await previewSpeech.voices() });
+        if (action === "read_aloud_audio") return json(await previewSpeech.render(input.voice, input.text));
         if (action === "plugin_update") return json(await updates.status());
         if (action === "dismiss_plugin_update") return json(await updates.dismiss(input.version));
         if (action === "focus_state") return json(await snapshot());

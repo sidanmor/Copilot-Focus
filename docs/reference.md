@@ -447,6 +447,11 @@ the **latest saved exchange**, labeled as not live; it does not pretend to suppl
 the complete transcript. Their composer is explicitly an **agent-to-agent
 relay**, not a native reply as the user. Open live chat for authoritative
 history, native replies and approvals. Links cover only readable history.
+Assistant messages include compact **Read aloud** and playback-controls
+buttons. Playback targets that exact message, including indexed or saved
+answers; local voices are preferred, and online voices are available only
+after explicit opt-in. The standalone Read aloud canvas remains available for
+full-answer playback and saved default settings.
 Standalone runtimes without desktop tools can display the shared recommendation
 but cannot load or relay other chats themselves. Their ordinary composer is disabled with
 an explicit explanation; conversation failures do not mark a healthy monitor

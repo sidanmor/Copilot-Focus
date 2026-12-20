@@ -14,6 +14,8 @@ import { SuggestionSettings } from "./provider/preferences.mjs";
 import { listSuggestionModels } from "./provider/generate.mjs";
 import { canvasContentSecurityPolicy } from "./provider/canvas-security.mjs";
 import { PluginUpdates } from "./provider/updates.mjs";
+import { localSpeech } from "./extensions/read-aloud/local-speech.mjs";
+import { ReadAloudSettings } from "./extensions/read-aloud/preferences.mjs";
 
 const servers = new Map();
 let hub;
@@ -21,13 +23,15 @@ let monitor;
 let bridge;
 let prompts;
 const suggestionSettings = new SuggestionSettings();
+const readAloudSettings = new ReadAloudSettings();
 const updates = new PluginUpdates();
 const desktopSources = ["list_sessions_and_chats", "get_sessions_status"];
+const maxSpeechRequestBytes = 96 * 1024;
 
 async function startServer() {
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all(
-        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/statistics-ui.js", "statistics-ui.js", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
+        [["/", "index.html", "text/html"], ["/app.js", "app.js", "text/javascript"], ["/conversation.js", "conversation.js", "text/javascript"], ["/prompts.js", "prompts.js", "text/javascript"], ["/settings-ui.js", "settings-ui.js", "text/javascript"], ["/statistics-ui.js", "statistics-ui.js", "text/javascript"], ["/focus-read-aloud.js", "focus-read-aloud.js", "text/javascript"], ["/extensions/read-aloud/answer.mjs", "extensions/read-aloud/answer.mjs", "text/javascript"], ["/selection.mjs", "selection.mjs", "text/javascript"], ["/navigation.mjs", "navigation.mjs", "text/javascript"], ["/style.css", "style.css", "text/css"]]
             .map(async ([route, file, type]) => [route, { body: await readFile(new URL(file, import.meta.url)), type }]),
     ));
     for (const file of ["settings-ui.js", "settings-popover.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
@@ -39,7 +43,7 @@ async function startServer() {
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Referrer-Policy", "no-referrer");
-        res.setHeader("Content-Security-Policy", canvasContentSecurityPolicy);
+        res.setHeader("Content-Security-Policy", `${canvasContentSecurityPolicy}; media-src blob:`);
         const json = (status, data) => {
             res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
             res.end(JSON.stringify(data));
@@ -66,7 +70,9 @@ async function startServer() {
             let input;
             try { input = JSON.parse(body); } catch { return json(400, { error: "Invalid JSON." }); }
             if (!input || typeof input !== "object" || Array.isArray(input)) return json(400, { error: "Invalid request." });
-            const result = await dispatch(input.action, input.input);
+            const controller = new AbortController();
+            res.once("close", () => controller.abort());
+            const result = await dispatch(input.action, input.input, controller.signal);
             return json(200, result);
         } catch (error) {
             return json(error.status || (error instanceof CanvasError || error instanceof FocusError ? 400 : 500), { error: error.message, code: error.code });
@@ -79,7 +85,7 @@ async function startServer() {
     return { server, url: `http://127.0.0.1:${server.address().port}/#${token}` };
 }
 
-async function dispatch(action, input = {}) {
+async function dispatch(action, input = {}, signal) {
     switch (action) {
         case "snapshot": return hub.snapshot();
         case "conversation": return hub.conversation(input);
@@ -91,6 +97,19 @@ async function dispatch(action, input = {}) {
         case "focus_state": return monitor.readState();
         case "plugin_update": return updates.status();
         case "dismiss_plugin_update": return updates.dismiss(input?.version);
+        case "read_aloud_settings": return readAloudSettings.read();
+        case "read_aloud_voices": return { voices: localSpeech ? await localSpeech.voices(signal) : [] };
+        case "read_aloud_audio": {
+            if (!input || typeof input.voice !== "string" || !input.voice.trim() ||
+                typeof input.text !== "string" || !input.text.trim()) {
+                throw new FocusError("invalid_speech", "A voice and answer text are required.");
+            }
+            if (Buffer.byteLength(JSON.stringify(input)) > maxSpeechRequestBytes) {
+                throw new FocusError("speech_too_long", "This answer is too long to prepare seekable audio.");
+            }
+            if (!localSpeech) throw new FocusError("speech_unavailable", "Local Windows speech is unavailable in this runtime.");
+            return localSpeech.render(input.voice, input.text, signal);
+        }
         case "focus_feedback": return monitor.feedback(input);
         case "prompts": return prompts.invoke(input);
         case "suggestion_models": return { models: await listSuggestionModels() };

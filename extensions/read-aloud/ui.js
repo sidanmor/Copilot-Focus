@@ -1,4 +1,4 @@
-import { skipTime, wordIndexAtOffset, wordIndexAtTime, wordRanges } from "./answer.mjs";
+import { markSpeechWords, skipTime, wordIndexAtOffset, wordIndexAtTime } from "./answer.mjs";
 import { renderConversation } from "./conversation.js";
 import { bindSettingsPopover } from "./settings-popover.js";
 
@@ -110,45 +110,15 @@ function renderAnswer(answer) {
         const section = document.createElement("section");
         section.className = "answer-message";
         renderConversation(section, message.text);
-        markupWords(section);
         fragment.append(section);
     }
     answerPanel.replaceChildren(fragment);
+    ({ spokenText, ranges, wordElements } = markSpeechWords(answerPanel));
     position.max = String(Math.max(0, ranges.length - 1));
     position.value = "0";
     positionValue.value = ranges.length ? `1 / ${ranges.length}` : "0 / 0";
     updateControls();
     showStatus();
-}
-
-function markupWords(element) {
-    for (const child of [...element.childNodes]) {
-        if (child.nodeType === Node.ELEMENT_NODE) {
-            if (child.matches(".code-heading")) continue;
-            markupWords(child);
-            if (child.matches("p, li, pre, blockquote, h1, h2, h3, h4, tr")) spokenText += "\n";
-            else if (child.matches("th, td")) spokenText += " ";
-            continue;
-        }
-        if (child.nodeType !== Node.TEXT_NODE) continue;
-        const text = child.data;
-        const words = document.createDocumentFragment();
-        let offset = 0;
-        for (const { start, end } of wordRanges(text)) {
-            words.append(text.slice(offset, start));
-            const word = document.createElement("span");
-            word.className = "word";
-            word.dataset.wordIndex = String(ranges.length);
-            word.textContent = text.slice(start, end);
-            words.append(word);
-            ranges.push({ start: spokenText.length + start, end: spokenText.length + end });
-            wordElements.push(word);
-            offset = end;
-        }
-        words.append(text.slice(offset));
-        child.replaceWith(words);
-        spokenText += text;
-    }
 }
 
 function receiveState(state) {

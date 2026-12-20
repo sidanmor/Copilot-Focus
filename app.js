@@ -4,6 +4,7 @@ import { renderConversation } from "./conversation.js";
 import { rankedChoices, priorityView } from "./navigation.mjs";
 import { createUpdateBanner } from "./provider/update-ui.js";
 import { createStatisticsPanel } from "./statistics-ui.js";
+import { createFocusReadAloud } from "./focus-read-aloud.js";
 
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1) || sessionStorage.getItem("focus-arcade-token");
@@ -66,6 +67,8 @@ const settingsPanel = createSettingsPanel({
     },
 });
 const statisticsPanel = createStatisticsPanel({ bindChatLink });
+const readAloud = createFocusReadAloud((action, input, signal) => api(action, input, signal));
+void readAloud.initialize().catch(error => notice(`Read aloud unavailable: ${error.message}`, true));
 
 function node(tag, className = "", text) {
     const element = document.createElement(tag);
@@ -78,8 +81,8 @@ function notice(text, error = false, source = "action") {
     $("notice").textContent = text;
     $("notice").classList.toggle("error", error);
 }
-async function api(action, input = {}) {
-    const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-Focus-Token": token }, body: JSON.stringify({ action, input }) });
+async function api(action, input = {}, signal) {
+    const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-Focus-Token": token }, body: JSON.stringify({ action, input }), signal });
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error || `Request failed (${response.status}).`), { code: data.code });
     return data;
@@ -131,6 +134,7 @@ function saveDraft(id, message) {
 }
 async function selectSession(id) {
     if (sending) return;
+    readAloud.selectSession(id);
     const sequence = ++loading;
     clearTimeout(draftTimer);
     if (selectedId) {
@@ -228,6 +232,7 @@ async function loadConversation() {
     messageKey = key;
     const container = $("conversation");
     const bottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    readAloud.beginRender();
     container.replaceChildren();
     if (!data.available || !data.messages.length) {
         container.append(node("p", "muted", data.note || "No readable history is available. Open the live chat."));
@@ -239,9 +244,11 @@ async function loadConversation() {
         if (message.timestamp) label.append(node("span", "message-time", new Date(message.timestamp).toLocaleString()));
         const content = node("div", "message-content");
         renderConversation(content, message.content);
+        if (message.role === "assistant") readAloud.attach(message, content, label, id);
         block.append(label, content);
         container.append(block);
     }
+    readAloud.finishRender(id);
     if (bottom) container.scrollTop = container.scrollHeight;
     $("links").replaceChildren();
     $("link-count").textContent = data.links.length;

@@ -110,6 +110,42 @@ export function wordRanges(text) {
     return ranges;
 }
 
+export function markSpeechWords(root, className = "word") {
+    const ranges = [], wordElements = [];
+    let spokenText = "";
+    function visit(parent) {
+        for (const child of [...parent.childNodes]) {
+            if (child.nodeType === Node.ELEMENT_NODE) {
+                if (child.matches(".code-heading")) continue;
+                visit(child);
+                if (child.matches("p, li, pre, blockquote, h1, h2, h3, h4, tr")) spokenText += "\n";
+                else if (child.matches("th, td")) spokenText += " ";
+                continue;
+            }
+            if (child.nodeType !== Node.TEXT_NODE) continue;
+            const text = child.data;
+            const words = document.createDocumentFragment();
+            let offset = 0;
+            for (const range of wordRanges(text)) {
+                words.append(text.slice(offset, range.start));
+                const word = document.createElement("span");
+                word.className = className;
+                word.dataset.wordIndex = String(ranges.length);
+                word.textContent = text.slice(range.start, range.end);
+                words.append(word);
+                ranges.push({ start: spokenText.length + range.start, end: spokenText.length + range.end });
+                wordElements.push(word);
+                offset = range.end;
+            }
+            words.append(text.slice(offset));
+            child.replaceWith(words);
+            spokenText += text;
+        }
+    }
+    visit(root);
+    return { spokenText, ranges, wordElements };
+}
+
 export function wordIndexAtOffset(ranges, offset) {
     let low = 0;
     let high = ranges.length;

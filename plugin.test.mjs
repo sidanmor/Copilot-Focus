@@ -108,6 +108,7 @@ test("the marketplace plugin loads all canvases from a self-contained copy", asy
         assert.equal((await fetch(url)).status, 200);
         assert.equal((await fetch(new URL(asset, url))).status, 200);
     }
+    assert.match((await fetch(focusPanel.url)).headers.get("content-security-policy"), /media-src blob:/);
     const readStateResponse = await fetch(new URL("/api/state", readPanel.url), {
         headers: { "x-read-aloud-token": new URL(readPanel.url).searchParams.get("token") },
     });
@@ -131,6 +132,11 @@ test("the marketplace plugin loads all canvases from a self-contained copy", asy
         revision: 2,
     });
     assert.equal((await fetch(new URL("statistics-ui.js", focusPanel.url))).status, 200);
+    for (const asset of ["/focus-read-aloud.js", "/extensions/read-aloud/answer.mjs"]) {
+        const response = await fetch(new URL(asset, focusPanel.url));
+        assert.equal(response.status, 200, asset);
+        assert.match(response.headers.get("content-type"), /^text\/javascript\b/);
+    }
     for (const name of ["settings-ui.js", "settings-popover.js", "preferences-schema.js", "settings.css", "update-ui.js"]) {
         assert.equal((await fetch(new URL(`provider/${name}`, focusPanel.url))).status, 200);
         assert.equal((await fetch(new URL(name, promptPanel.url))).status, 200);
@@ -146,6 +152,16 @@ test("the marketplace plugin loads all canvases from a self-contained copy", asy
         return response.json();
     };
     const focusSettingsRequest = input => focusRequest("suggestion_settings", input);
+    const readAloudSettings = await focusRequest("read_aloud_settings", {});
+    assert.equal(readAloudSettings.speed, 1);
+    assert.equal(readAloudSettings.openAutomatically, false);
+    const oversizedSpeech = await fetch(new URL("/api", focusUrl), {
+        method: "POST", headers: { "Content-Type": "application/json", Origin: focusUrl.origin,
+            "x-focus-token": focusUrl.hash.slice(1) },
+        body: JSON.stringify({ action: "read_aloud_audio", input: { voice: "local", text: "x".repeat(100_000) } }),
+    });
+    assert.equal(oversizedSpeech.status, 400);
+    assert.match((await oversizedSpeech.json()).error, /too long to prepare seekable audio/);
     const updateDeadline = Date.now() + 2000;
     while (!(await focusRequest("plugin_update", {})).update) {
         assert.ok(Date.now() < updateDeadline, "background release check completes without blocking canvas opening");
