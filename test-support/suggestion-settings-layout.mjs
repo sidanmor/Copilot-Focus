@@ -62,7 +62,8 @@ try {
             assert.ok(Math.abs(popoverBox.y - triggerBox.y - triggerBox.height - 6) <= 1 ||
                 Math.abs(popoverBox.y + popoverBox.height - triggerBox.y + 6) <= 1, `${view}: window anchors beside the trigger`);
             assert.ok(popoverBox.x >= 14 && popoverBox.x + popoverBox.width <= width - 14, `${view}: window fits the viewport`);
-            assert.ok(popoverBox.y >= 14 && popoverBox.y + popoverBox.height <= 986, `${view}: window fits vertically`);
+            assert.ok(popoverBox.y >= 14 && popoverBox.y + popoverBox.height <= 986,
+                `${view} ${width}px: window fits vertically (${JSON.stringify(popoverBox)})`);
             assert.ok(popoverBox.width <= 420, `${view}: window stays compact on desktop`);
             const appearance = await container.evaluate(element => {
                 const style = getComputedStyle(element);
@@ -116,6 +117,58 @@ try {
             await page.close();
         }
     }
+    const context = await browser.newContext({ viewport: { width: 320, height: 480 }, colorScheme: "dark" });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(fixture.readAloudUrl);
+    const trigger = page.getByRole("button", { name: "Playback settings" });
+    const panel = page.getByRole("dialog", { name: "Playback settings" });
+    const answer = page.getByRole("article", { name: "Current chat answer" });
+    await answer.getByText("sample", { exact: true }).waitFor();
+    const answerBox = await answer.boundingBox();
+    await trigger.press("Enter");
+    await panel.waitFor();
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await answer.boundingBox(), answerBox, "opening does not move the answer");
+    const anchor = await trigger.boundingBox(), box = await panel.boundingBox();
+    assert.ok(Math.abs(box.y - anchor.y - anchor.height - 6) <= 1, "the popover opens below the toggle");
+    assert.ok(box.x >= 14 && box.x + box.width <= 306 && box.y + box.height <= 466);
+    assert.equal(await panel.evaluate(element => getComputedStyle(element).borderRadius), "8px");
+    const voice = panel.getByLabel("Default voice"), speed = panel.getByLabel("Default speed");
+    const automatic = panel.getByLabel("Open panel automatically");
+    await voice.locator('option[value="fixture"]').waitFor({ state: "attached" });
+    assert.equal(await voice.inputValue(), "mark");
+    await voice.selectOption("fixture");
+    await speed.selectOption("1.5");
+    await automatic.check();
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+    await page.waitForFunction(() => document.activeElement.id === "open-settings");
+    await trigger.click();
+    await page.mouse.click(2, 2);
+    await panel.waitFor({ state: "hidden" });
+    await trigger.click();
+    assert.deepEqual([await voice.inputValue(), await speed.inputValue(), await automatic.isChecked()], ["fixture", "1.5", true]);
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await panel.getByRole("status").filter({ hasText: "Saved." }).waitFor();
+    assert.equal(await panel.isVisible(), true, "saving keeps the popover open");
+    assert.equal(await page.locator("#voice").inputValue(), "fixture");
+    assert.equal(await page.locator("#speed").inputValue(), "1.5");
+    await speed.selectOption("2");
+    await panel.getByRole("button", { name: "Reset draft" }).click();
+    assert.equal(await speed.inputValue(), "1.5");
+    await panel.getByRole("button", { name: "Reset to defaults" }).click();
+    assert.deepEqual([await voice.inputValue(), await speed.inputValue(), await automatic.isChecked()], ["mark", "1", false]);
+    await page.reload();
+    await trigger.click();
+    await page.waitForFunction(() => !document.querySelector("#save-settings").disabled);
+    await voice.locator('option[value="fixture"]').waitFor({ state: "attached" });
+    assert.deepEqual([await voice.inputValue(), await speed.inputValue(), await automatic.isChecked()], ["fixture", "1.5", true]);
+    assert.deepEqual(errors, []);
+    evidence.push("Read aloud 320px: anchored settings, no layout shift, draft retention, save and reset");
+    await context.close();
     console.log(evidence.join("\n"));
 } finally {
     await browser?.close();

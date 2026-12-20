@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Read aloud</title>
+    <link rel="stylesheet" href="settings.css">
     <link rel="stylesheet" href="ui.css">
     <script type="module" src="ui.js"></script>
 </head>
@@ -11,26 +12,19 @@
     <main>
         <header>
             <h1>Read aloud</h1>
-            <details class="settings-menu">
-                <summary aria-label="Settings" title="Settings">
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.7 1h2.6l.4 1.7c.4.1.8.3 1.1.5l1.6-.8 1.8 1.8-.8 1.6c.2.4.4.7.5 1.1l1.7.4v2.6l-1.7.4c-.1.4-.3.8-.5 1.1l.8 1.6-1.8 1.8-1.6-.8c-.4.2-.7.4-1.1.5L9.3 15H6.7l-.4-1.7c-.4-.1-.8-.3-1.1-.5l-1.6.8-1.8-1.8.8-1.6c-.2-.4-.4-.7-.5-1.1L.4 8.7V6.1l1.7-.4c.1-.4.3-.8.5-1.1l-.8-1.6 1.8-1.8 1.6.8c.4-.2.7-.4 1.1-.5L6.7 1Zm1.3 4a2.3 2.3 0 1 0 0 4.6A2.3 2.3 0 0 0 8 5Z"/></svg>
-                </summary>
-                <div class="settings-menu-content">
-                    <button id="open-settings" type="button" class="secondary" aria-haspopup="dialog" disabled>Playback defaults...</button>
-                </div>
-            </details>
+            <button id="open-settings" type="button" class="settings-popover-toggle" aria-haspopup="dialog">Playback settings</button>
         </header>
         <p id="status" role="status" aria-live="polite">Loading the latest answer...</p>
-        <dialog id="settings-dialog" aria-labelledby="settings-title">
+        <div id="playback-settings" class="canvas-settings-popover" popover="auto" role="dialog" aria-label="Playback settings">
             <form id="settings-form">
-                <h2 id="settings-title">Playback defaults</h2>
-                <label class="dialog-field">
-                    <span>Default voice</span>
-                    <select id="settings-voice"></select>
+                <p>Defaults apply across chats. The playback controls remain temporary.</p>
+                <label>
+                    Default voice
+                    <select id="settings-voice" disabled></select>
                 </label>
-                <label class="dialog-field">
-                    <span>Default speed</span>
-                    <select id="settings-speed">
+                <label>
+                    Default speed
+                    <select id="settings-speed" disabled>
                         <option value="0.5">0.5×</option>
                         <option value="0.75">0.75×</option>
                         <option value="1">1×</option>
@@ -40,18 +34,19 @@
                         <option value="2">2×</option>
                     </select>
                 </label>
-                <label class="dialog-checkbox">
-                    <input id="open-automatically" type="checkbox">
-                    <span>Open after the first completed reply in each chat</span>
+                <label>
+                    <input id="open-automatically" type="checkbox" disabled>
+                    Open panel automatically
                 </label>
-                <p id="settings-error" role="alert" hidden></p>
-                <div class="settings-actions">
-                    <button id="reset-settings" type="button" class="secondary">Reset to defaults</button>
-                    <button id="cancel-settings" type="button" class="secondary">Cancel</button>
-                    <button id="save-settings" type="submit" class="primary">Save</button>
+                <p>Open after the first completed reply in each chat without starting playback.</p>
+                <div class="settings-popover-actions">
+                    <button id="save-settings" type="submit" disabled>Save</button>
+                    <button id="reset-draft" type="button">Reset draft</button>
+                    <button id="reset-settings" type="button" disabled>Reset to defaults</button>
                 </div>
+                <p id="settings-status" class="save-status" role="status"></p>
             </form>
-        </dialog>
+        </div>
         <div id="new-answer" hidden>
             <span>A newer answer is available.</span>
             <button id="use-latest" type="button" class="secondary">Show latest answer</button>

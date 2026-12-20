@@ -17,6 +17,7 @@ export async function startSuggestionServer({ controller, advertise = false, reg
         ["/ui.js", "ui.js", "text/javascript; charset=utf-8"],
         ["/ui.css", "ui.css", "text/css; charset=utf-8"],
         ["/settings-ui.js", "settings-ui.js", "text/javascript; charset=utf-8"],
+        ["/settings-popover.js", "settings-popover.js", "text/javascript; charset=utf-8"],
         ["/preferences-schema.js", "preferences-schema.js", "text/javascript; charset=utf-8"],
         ["/settings.css", "settings.css", "text/css; charset=utf-8"],
         ["/update-ui.js", "update-ui.js", "text/javascript; charset=utf-8"],

@@ -1,8 +1,8 @@
 import { suggestionTopics, defaultSuggestionSettings } from "./preferences-schema.js";
+import { bindSettingsPopover } from "./settings-popover.js";
 
 export function createSuggestionSettingsPanel({ container, toggle, requestSettings, listModels, regenerate, onSaved, resetOverride }) {
-    container.classList.add("suggestion-settings");
-    container.setAttribute("popover", "auto");
+    container.classList.add("suggestion-settings", "canvas-settings-popover");
     container.setAttribute("role", "dialog");
     container.setAttribute("aria-label", "Suggestion settings");
     container.innerHTML = `<form>
@@ -17,39 +17,13 @@ export function createSuggestionSettingsPanel({ container, toggle, requestSettin
             <label><input type="checkbox" name="openAutomatically">Open panel automatically</label>
             <p>Opening is independent of generation. Closing a panel still suppresses automatic reopening in that session.</p>
             <p class="effective" role="status"></p><button type="button" name="useDefault">Use saved default for this session</button>
-            <div class="suggestion-settings-actions"><button type="submit" name="save">Save</button>
+            <div class="settings-popover-actions"><button type="submit" name="save">Save</button>
             <button type="submit" name="regenerate">Save &amp; regenerate</button>
             <button type="button" name="reset">Reset draft</button></div>
             <p>Save affects future generation. Regeneration consumes Copilot usage and never sends a prompt.</p>
             <p class="save-status" role="status"></p>
         </form>`;
-    toggle.setAttribute("popovertarget", container.id);
-    toggle.setAttribute("aria-controls", container.id);
-    toggle.setAttribute("aria-expanded", "false");
-    function position() {
-        const anchor = toggle.getBoundingClientRect();
-        const width = Math.min(420, innerWidth - 28);
-        const top = Math.max(14, Math.min(anchor.bottom + 6, innerHeight - 14));
-        const bottom = Math.max(14, Math.min(innerHeight - anchor.top + 6, innerHeight - 14));
-        const below = innerHeight - top - 14, above = innerHeight - bottom - 14;
-        const down = below >= Math.min(320, innerHeight / 2) || below >= above;
-        container.style.left = `${Math.max(14, Math.min(anchor.right - width, innerWidth - width - 14))}px`;
-        container.style.top = down ? `${top}px` : "auto";
-        container.style.bottom = down ? "auto" : `${bottom}px`;
-        container.style.setProperty("--suggestion-available-height", `${down ? below : above}px`);
-    }
-    container.onbeforetoggle = event => {
-        const open = event.newState === "open";
-        toggle.setAttribute("aria-expanded", String(open));
-        if (open) {
-            position();
-            window.addEventListener("resize", position);
-            window.addEventListener("scroll", position, true);
-        } else {
-            window.removeEventListener("resize", position);
-            window.removeEventListener("scroll", position, true);
-        }
-    };
+    bindSettingsPopover({ container, toggle, onOpen: () => { void refresh(); void refreshModels(); } });
     const form = container.querySelector("form");
     const field = name => form.elements.namedItem(name);
     const status = container.querySelector(".save-status");
@@ -147,12 +121,6 @@ export function createSuggestionSettingsPanel({ container, toggle, requestSettin
             conflict = error.code === "stale_settings";
             status.textContent = error.message;
         } finally { busy = false; render(); }
-    };
-    container.ontoggle = event => {
-        if (event.newState === "open") { void refresh(); void refreshModels(); }
-        else if (document.activeElement === document.body || container.contains(document.activeElement)) {
-            toggle.focus({ preventScroll: true });
-        }
     };
     controls();
     return {

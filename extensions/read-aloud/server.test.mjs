@@ -34,8 +34,9 @@ test("serves protected session state and streams answer changes", async t => {
     assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
     const html = await page.text();
     assert.match(html, /Read aloud/);
-    assert.match(html, /Playback defaults/);
+    assert.match(html, /id="playback-settings"[^>]*popover="auto"/);
     assert.match(html, /Open after the first completed reply in each chat/);
+    assert.equal((await fetch(new URL("/settings.css", url))).status, 200);
     assert.match(html, /<select id="speed">[\s\S]*?<option value="1" selected>/);
     assert.match(html, /id="stop"[\s\S]*?id="speed"[\s\S]*?id="voice"/);
     const onlineVoiceToggle = html.match(/<input id="include-online-voices" type="checkbox">/)?.[0];

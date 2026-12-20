@@ -9,6 +9,9 @@ import { evidenceFor } from "../attention.mjs";
 import { SuggestionSettings } from "../provider/preferences.mjs";
 import { startSuggestionServer } from "../provider/server.mjs";
 import { canvasContentSecurityPolicy } from "../provider/canvas-security.mjs";
+import { createAnswerStore } from "../extensions/read-aloud/answer.mjs";
+import { ReadAloudSettings } from "../extensions/read-aloud/preferences.mjs";
+import { startReadAloudServer } from "../extensions/read-aloud/server.mjs";
 
 const directory = await mkdtemp(join(tmpdir(), "focus-browser-fixture-"));
 const store = new FocusSettings(directory);
@@ -65,6 +68,12 @@ for (const item of roster) {
     controllers.set(item.id, controller);
 }
 const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models, updates });
+const readAloud = await startReadAloudServer(createAnswerStore({ messages: [{ id: "sample", text: "A sample answer." }] }), {
+    voices: async () => [
+        { id: "mark", name: "Microsoft Mark - English (United States)", lang: "en-US", engine: "windows-modern" },
+        { id: "fixture", name: "Fixture Voice", lang: "en-US", engine: "windows-sapi" },
+    ],
+}, new ReadAloudSettings(join(directory, "read-aloud")));
 const histories = roster.map(item => ({ sessionId: item.id, user: "Prepare this for review.", assistant: "Here is the requested deliverable.", timestamp: new Date().toISOString() }));
 const assessments = roster.map(item => ({ sessionId: item.id, needsAttention: true, confidence: "high",
     evidence: evidenceFor(item, histories.find(row => row.sessionId === item.id)) }));
@@ -137,7 +146,7 @@ const server = createServer(async (req, res) => {
         if (req.method === "GET") {
             const file = req.url === "/" ? "index.html" : req.url.slice(1);
             if (!["index.html", "app.js", "conversation.js", "prompts.js", "settings-ui.js", "statistics-ui.js", "selection.mjs", "navigation.mjs", "style.css",
-                "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css", "provider/update-ui.js"].includes(file)) return json({ error: "Not found" }, 404);
+                "provider/settings-ui.js", "provider/settings-popover.js", "provider/preferences-schema.js", "provider/settings.css", "provider/update-ui.js"].includes(file)) return json({ error: "Not found" }, 404);
             const body = await readFile(new URL(`../${file}`, import.meta.url));
             const type = mime[file.slice(file.lastIndexOf("."))];
             res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": canvasContentSecurityPolicy });
@@ -192,9 +201,9 @@ const server = createServer(async (req, res) => {
     } catch (error) { json({ error: error.message, code: error.code }, 400); }
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/#fixture`, directory }));
+console.log(JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/#fixture`, readAloudUrl: readAloud.url, directory }));
 async function close() {
-    await native.close();
+    await Promise.all([native.close(), readAloud.close()]);
     for (const controller of controllers.values()) controller.dispose();
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

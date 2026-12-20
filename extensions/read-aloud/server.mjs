@@ -15,6 +15,8 @@ export async function startReadAloudServer(store, speech = localSpeech, settings
         ["/ui.js", "ui.js", "text/javascript; charset=utf-8"],
         ["/answer.mjs", "answer.mjs", "text/javascript; charset=utf-8"],
         ["/ui.css", "ui.css", "text/css; charset=utf-8"],
+        ["/settings.css", "../../provider/settings.css", "text/css; charset=utf-8"],
+        ["/settings-popover.js", "../../provider/settings-popover.js", "text/javascript; charset=utf-8"],
         ["/conversation.js", "../../conversation.js", "text/javascript; charset=utf-8"],
     ].map(async ([route, file, type]) =>
         [route, { type, body: await readFile(new URL(file, import.meta.url)) }])));

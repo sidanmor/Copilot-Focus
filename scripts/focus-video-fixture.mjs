@@ -19,7 +19,7 @@ const choice = {
 const files = new Set([
     "index.html", "app.js", "style.css", "conversation.js", "prompts.js",
     "settings-ui.js", "selection.mjs", "navigation.mjs",
-    "provider/settings-ui.js", "provider/preferences-schema.js", "provider/settings.css",
+    "provider/settings-ui.js", "provider/settings-popover.js", "provider/preferences-schema.js", "provider/settings.css",
 ]);
 function state() {
     const counts = { total: 3, working: 0, waiting: 0, review: 2, postponed: 0, idle: 3, unknown: 0 };
