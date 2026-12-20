@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { acquireSettingsLock } from "./settings-lock.mjs";
 
 // Legacy installs copy this directory without the plugin manifest; plugin.test checks version alignment.
-export const pluginVersion = "1.4.0";
+export const pluginVersion = "1.5.0";
 export const updateCommand = "copilot plugin update focus@sidanmor-focus";
 const releaseApi = "https://api.github.com/repos/sidanmor/Copilot-Focus/releases/latest";
 const releaseBase = "https://github.com/sidanmor/Copilot-Focus/releases/tag/";

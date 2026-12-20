@@ -234,6 +234,10 @@ test("isolated installer preview and repeated upgrades preserve runtime data", {
             }
             assert.equal((await readdir(target)).some(name => name.endsWith(".test.mjs")), false);
         }
+        for (const file of ["answer.mjs", "local-speech.mjs", "preferences.mjs", "windows-speech.ps1"]) {
+            assert.equal(await readFile(join(home, "extensions", "focus-arcade", "extensions", "read-aloud", file), "utf8"),
+                await readFile(join(source, "extensions", "read-aloud", file), "utf8"));
+        }
         for (const path of preserved) assert.equal(await readFile(path, "utf8"), "preserved runtime state");
         for (const file of await readdir(join(source, "provider"))) {
             if (!/\.(mjs|js|html|css)$/.test(file)) continue;
