@@ -111,7 +111,8 @@ h3 { font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-
 .message.assistant { padding: 3px 0; }
 .message-label { font-size: var(--text-body-ui, .8125rem); line-height: var(--leading-body-ui, 1.25rem); font-weight: 600; margin-bottom: 7px; display: flex; gap: 8px; align-items: center; }
 .message-time { font-size: var(--text-caption, .75rem); line-height: var(--leading-caption, 1.3333); color: var(--muted); font-weight: normal; }
-.read-aloud-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-weight: 400; }
+.message.assistant .message-label { flex-wrap: wrap; }
+.read-aloud-actions { display: inline-flex; flex-shrink: 0; align-items: center; gap: 2px; margin-left: auto; font-weight: 400; }
 .read-aloud-actions .icon-button { width: 26px; height: 26px; }
 .read-aloud-actions svg { width: 15px; height: 15px; }
 .read-aloud-status { color: var(--muted); font-size: var(--text-caption, .75rem); font-weight: 400; }
@@ -120,8 +121,7 @@ h3 { font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-
 .read-aloud-control-panel { position: fixed; inset: auto; top: 8px; left: 8px; margin: 0; width: min(250px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); box-shadow: 0 4px 18px color-mix(in srgb, #000 18%, transparent); gap: 8px; font-size: var(--text-body-small, .75rem); font-weight: 400; }
 .read-aloud-control-panel:not(:popover-open) { display: none; }
 .read-aloud-control-panel:popover-open { display: grid; }
-.read-aloud-skip { display: flex; gap: 6px; }
-.read-aloud-skip .button { min-height: 26px; padding: 2px 8px; }
+.read-aloud-actions .read-aloud-skip { min-height: 26px; padding: 2px 5px; font-variant-numeric: tabular-nums; }
 .read-aloud-position,.read-aloud-setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 8px; color: var(--muted); }
 .read-aloud-position input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
 .read-aloud-position output { font-variant-numeric: tabular-nums; }
@@ -130,6 +130,8 @@ h3 { font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-
 .read-aloud-online input { margin: 2px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
 .read-aloud-warning { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .read-aloud-warning[hidden] { display: none; }
+.message:has(.read-aloud-play:not(:disabled)) .read-aloud-word:not(a *) { cursor: pointer; }
+.message:has(.read-aloud-play:not(:disabled)) .read-aloud-word:not(a *):hover,
 .read-aloud-word.active { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 2px; }
 .message-content { max-width: 75ch; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); overflow-wrap: anywhere; }
 .message-content > :first-child { margin-top: 0; }

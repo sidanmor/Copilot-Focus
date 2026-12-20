@@ -69,7 +69,7 @@ for (const item of roster) {
 }
 const native = await startSuggestionServer({ controller: controllers.get("root"), settings: suggestionStore, listModels: models, updates });
 const readAloudSettings = new ReadAloudSettings(join(directory, "read-aloud"));
-const previewWave = Buffer.alloc(44 + 1600);
+const previewWave = Buffer.alloc(44 + 40 * 16000);
 previewWave.write("RIFF", 0);
 previewWave.writeUInt32LE(previewWave.length - 8, 4);
 previewWave.write("WAVEfmt ", 8);

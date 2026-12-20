@@ -163,7 +163,7 @@ export function createFocusReadAloud(request) {
         updateControls();
     }
 
-    function seekToWord(entry, index) {
+    function seekToWord(index) {
         if (!audioUrl) return;
         seekAudio(index <= 0 ? 0 :
             (marks.find(mark => mark.word >= index) ?? marks.at(-1))?.time ?? 0);
@@ -234,7 +234,6 @@ export function createFocusReadAloud(request) {
         stopPlayback();
         const entry = active.entry;
         const voice = selectedVoice;
-        const requestedWord = index ?? entry.currentWord;
         if (audioVoice && audioVoice.id !== voice.id) clearAudio();
         const generation = playbackGeneration;
         active.isPlaying = true;
@@ -242,6 +241,7 @@ export function createFocusReadAloud(request) {
         updateControls();
         try {
             if (!audioUrl) {
+                if (index !== undefined) setActiveWord(entry, index, true);
                 const controller = new AbortController();
                 audioRequest = controller;
                 setStatus("Preparing local audio…");
@@ -251,6 +251,7 @@ export function createFocusReadAloud(request) {
                     active.entry.messageText !== entry.messageText) return;
                 audioRequest = undefined;
                 const currentEntry = active.entry;
+                index = Math.max(0, currentEntry.currentWord);
                 marks = rendered.marks.map(([offset, time]) =>
                     ({ word: wordIndexAtOffset(currentEntry.ranges, offset), time }))
                     .filter(mark => mark.word >= 0);
@@ -259,11 +260,10 @@ export function createFocusReadAloud(request) {
                 audioVoice = voice;
                 audio.src = audioUrl;
             }
-            const currentEntry = active.entry;
-            const target = currentEntry.currentWord === requestedWord ? requestedWord : currentEntry.currentWord;
-            if (index !== undefined || audio.ended) {
-                if (audioVoice?.engine === "windows-modern" && !marks.length) pendingSeekWord = target < 0 ? 0 : target;
-                else seekToWord(currentEntry, target < 0 ? 0 : target);
+            if (index !== undefined || audio.ended || audio.currentTime >= audio.duration) {
+                const target = index ?? 0;
+                if (voice.engine === "windows-modern" && !marks.length) pendingSeekWord = target;
+                else seekToWord(target);
             }
             audio.playbackRate = speed;
             await audio.play();
@@ -273,6 +273,15 @@ export function createFocusReadAloud(request) {
             stopPlayback();
             setStatus(`Speech stopped: ${error.message}`);
         }
+    }
+
+    function readEntry(entry, index) {
+        if (active?.entry !== entry) {
+            stopPlayback();
+            clearAudio();
+            active = { entry, isPlaying: false, playingVoice: undefined };
+        }
+        playFrom(index);
     }
 
     function addControls(entry, label) {
@@ -287,13 +296,9 @@ export function createFocusReadAloud(request) {
                 stopPlayback();
                 return;
             }
-            if (active?.entry !== entry) {
-                stopPlayback();
-                clearAudio();
-                active = { entry, isPlaying: false, playingVoice: undefined };
-            }
+            const resumeAudio = active?.entry === entry && audioUrl && audioVoice?.id === selectedVoice?.id;
             const start = entry.currentWord >= entry.ranges.length - 1 ? 0 : Math.max(0, entry.currentWord);
-            playFrom(start);
+            readEntry(entry, resumeAudio ? undefined : start);
         });
 
         const more = element("button", "icon-button read-aloud-more");
@@ -319,12 +324,11 @@ export function createFocusReadAloud(request) {
             panel.style.top = `${top}px`;
             panel.style.left = `${left}px`;
         }));
-        const skips = element("div", "read-aloud-skip");
-        const back = element("button", "button subtle-button", "−10");
+        const back = element("button", "button subtle-button read-aloud-skip", "−10");
         back.type = "button";
         back.setAttribute("aria-label", "Back 10 seconds");
         back.title = "Back 10 seconds";
-        const forward = element("button", "button subtle-button", "+10");
+        const forward = element("button", "button subtle-button read-aloud-skip", "+10");
         forward.type = "button";
         forward.setAttribute("aria-label", "Forward 10 seconds");
         forward.title = "Forward 10 seconds";
@@ -334,8 +338,6 @@ export function createFocusReadAloud(request) {
         forward.addEventListener("click", () => {
             if (audioUrl && Number.isFinite(audio.duration)) seekAudio(skipTime(audio.currentTime, audio.duration, 10));
         });
-        skips.append(back, forward);
-
         const positionLabel = element("label", "read-aloud-position");
         const positionHeading = element("span", "", "Position");
         const positionValue = element("output", "", "0 / 0");
@@ -349,7 +351,8 @@ export function createFocusReadAloud(request) {
         position.addEventListener("input", () => {
             setActiveWord(entry, Number(position.value));
             if (active?.entry === entry && audioUrl && audioVoice?.engine.startsWith("windows-")) {
-                seekToWord(entry, entry.currentWord);
+                if (pendingSeekWord !== undefined) pendingSeekWord = entry.currentWord;
+                else seekToWord(entry.currentWord);
             }
         });
         position.addEventListener("change", () => {
@@ -382,10 +385,11 @@ export function createFocusReadAloud(request) {
         voiceSelect.setAttribute("aria-label", "Voice");
         voiceLabel.append(voiceSelect);
         voiceSelect.addEventListener("change", () => {
+            const voiceId = voiceSelect.value;
             const wasPlaying = !!active?.isPlaying;
             if (wasPlaying) stopPlayback();
             clearAudio();
-            selectedVoiceId = voiceSelect.value;
+            selectedVoiceId = voiceId;
             selectedVoice = voices.find(voice => voice.id === selectedVoiceId);
             voiceManuallyChanged = true;
             updateControls();
@@ -408,10 +412,10 @@ export function createFocusReadAloud(request) {
         });
         const warning = element("p", "read-aloud-warning");
         warning.setAttribute("role", "status");
-        panel.append(skips, positionLabel, speedLabel, voiceLabel, onlineLabel, warning);
-        actions.append(playButton, more, status);
+        panel.append(positionLabel, speedLabel, voiceLabel, onlineLabel, warning);
+        actions.append(playButton, back, forward, more);
         document.body.append(panel);
-        label.append(actions);
+        label.append(actions, status);
         Object.assign(entry, { playButton, status, more, back, forward, position, positionValue,
             speed: speedSelect, voice: voiceSelect, online, warning, panel });
     }
@@ -432,6 +436,12 @@ export function createFocusReadAloud(request) {
         };
         pendingEntries.set(entry.key, entry);
         addControls(entry, label);
+        content.addEventListener("click", event => {
+            const word = event.target.closest(".read-aloud-word");
+            if (!word || event.target.closest("a") || entry.playButton.disabled ||
+                window.getSelection()?.isCollapsed === false) return;
+            readEntry(entry, Number(word.dataset.wordIndex));
+        });
     }
 
     function finishRender(sessionId) {
@@ -495,7 +505,7 @@ export function createFocusReadAloud(request) {
             if (pendingSeekWord !== undefined) {
                 const target = pendingSeekWord;
                 pendingSeekWord = undefined;
-                seekToWord(active.entry, target);
+                seekToWord(target);
             } else syncAudioPosition();
         }
         updateControls();
