@@ -3,10 +3,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { canvasContentSecurityPolicy } from "../../provider/canvas-security.mjs";
 import { localSpeech } from "./local-speech.mjs";
+import { ReadAloudSettings } from "./preferences.mjs";
 
 const maxSpeechRequestBytes = 96 * 1024;
+const maxSettingsRequestBytes = 16 * 1024;
 
-export async function startReadAloudServer(store, speech = localSpeech) {
+export async function startReadAloudServer(store, speech = localSpeech, settings = new ReadAloudSettings()) {
     const token = randomBytes(32).toString("hex");
     const assets = new Map(await Promise.all([
         ["/", "ui.html", "text/html; charset=utf-8"],
@@ -49,6 +51,33 @@ export async function startReadAloudServer(store, speech = localSpeech) {
             if (req.method === "GET" && url.pathname === "/api/state") {
                 res.writeHead(200, { "Content-Type": "application/json" });
                 return res.end(JSON.stringify(store.snapshot()));
+            }
+            if (req.method === "GET" && url.pathname === "/api/settings") {
+                return json(200, await settings.read());
+            }
+            if (req.method === "POST" && url.pathname === "/api/settings") {
+                if (req.headers["content-type"] !== "application/json") {
+                    return json(415, { error: "JSON required." });
+                }
+                if (!/^\d+$/.test(req.headers["content-length"] ?? "") ||
+                    Number(req.headers["content-length"]) > maxSettingsRequestBytes) {
+                    return json(413, { error: "Settings request is too large." });
+                }
+                const chunks = [];
+                let size = 0;
+                for await (const chunk of req) {
+                    size += chunk.length;
+                    if (size > maxSettingsRequestBytes) return json(413, { error: "Settings request is too large." });
+                    chunks.push(chunk);
+                }
+                let input;
+                try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+                catch { return json(400, { error: "Invalid JSON." }); }
+                try { return json(200, await settings.update(input)); }
+                catch (error) {
+                    if (error.status) return json(error.status, { error: error.message });
+                    throw error;
+                }
             }
             if (req.method === "GET" && url.pathname === "/api/voices") {
                 return json(200, { voices: speech ? await speech.voices() : [] });

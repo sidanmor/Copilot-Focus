@@ -15,6 +15,17 @@ const position = document.querySelector("#position");
 const positionValue = document.querySelector("#position-value");
 const newAnswerNotice = document.querySelector("#new-answer");
 const useLatestButton = document.querySelector("#use-latest");
+const settingsMenu = document.querySelector(".settings-menu");
+const openSettingsButton = document.querySelector("#open-settings");
+const settingsDialog = document.querySelector("#settings-dialog");
+const settingsForm = document.querySelector("#settings-form");
+const settingsVoice = document.querySelector("#settings-voice");
+const settingsSpeed = document.querySelector("#settings-speed");
+const openAutomatically = document.querySelector("#open-automatically");
+const settingsError = document.querySelector("#settings-error");
+const resetSettingsButton = document.querySelector("#reset-settings");
+const cancelSettingsButton = document.querySelector("#cancel-settings");
+const saveSettingsButton = document.querySelector("#save-settings");
 const speech = window.speechSynthesis;
 const audio = new Audio();
 
@@ -31,6 +42,9 @@ let wordElements = [];
 let currentWord = -1;
 let voices = [];
 let selectedVoice;
+let savedSettings;
+let settingsDraft;
+let voiceManuallyChanged = false;
 let revision = -1;
 let isPlaying = false;
 let playbackGeneration = 0;
@@ -57,6 +71,8 @@ function showStatus() {
         status.textContent = "No local speech voices are available on this device.";
     } else if (!currentAnswer) {
         status.textContent = "No assistant reply is available yet.";
+    } else if (savedSettings && !findPreferredVoice(savedSettings)) {
+        status.textContent = `Saved voice ${savedSettings.voiceName} (${savedSettings.voiceLang}) is unavailable. Using ${selectedVoice?.name || "an available voice"}.`;
     } else if (!isPlaying) {
         status.textContent = "Ready. Choose a voice and press Read aloud.";
     }
@@ -171,13 +187,114 @@ function refreshVoices() {
         option.textContent = `${voice.name} (${voice.lang})${type}`;
         voiceSelect.append(option);
     });
-    selectedVoice = voices.find(voice => voice.id === previousVoice) ||
+    selectedVoice = (voiceManuallyChanged && voices.find(voice => voice.id === previousVoice)) ||
+        findPreferredVoice(savedSettings) ||
         voices.find(voice => voice.engine === "windows-sapi" || voice.engine === "windows-modern") ||
         voices[0];
     if (selectedVoice) voiceSelect.value = selectedVoice.id;
+    renderSettingsVoices();
     updateControls();
     if (!isPlaying) showStatus();
 }
+
+function findPreferredVoice(preferences) {
+    if (!preferences) return undefined;
+    return voices.find(voice => preferences.voiceId && voice.id === preferences.voiceId) ||
+        voices.find(voice => voice.name === preferences.voiceName && voice.lang === preferences.voiceLang);
+}
+
+function renderSettingsVoices(preferences = settingsDraft || savedSettings) {
+    if (!settingsVoice || !preferences) return;
+    settingsVoice.replaceChildren();
+    const preferred = findPreferredVoice(preferences);
+    if (!preferred) {
+        const unavailable = document.createElement("option");
+        unavailable.value = "__saved";
+        unavailable.textContent = `${preferences.voiceName} (${preferences.voiceLang}) - unavailable on this device`;
+        settingsVoice.append(unavailable);
+    }
+    for (const voice of voices) {
+        const option = document.createElement("option");
+        option.value = voice.id;
+        option.textContent = `${voice.name} (${voice.lang})`;
+        settingsVoice.append(option);
+    }
+    settingsVoice.value = preferred?.id || "__saved";
+}
+
+function openSettings() {
+    if (!savedSettings) return;
+    settingsMenu.open = false;
+    settingsError.hidden = true;
+    settingsError.textContent = "";
+    settingsDraft = { ...savedSettings };
+    renderSettingsVoices(settingsDraft);
+    settingsVoice.value = findPreferredVoice(settingsDraft)?.id || "__saved";
+    settingsSpeed.value = String(settingsDraft.speed);
+    openAutomatically.checked = settingsDraft.openAutomatically;
+    settingsDialog.showModal();
+}
+
+function defaultSettingsDraft() {
+    return {
+        revision: savedSettings.revision,
+        voiceId: "",
+        voiceName: "Microsoft Mark - English (United States)",
+        voiceLang: "en-US",
+        speed: 1,
+        openAutomatically: false,
+    };
+}
+
+openSettingsButton.addEventListener("click", openSettings);
+document.addEventListener("click", event => {
+    if (!settingsMenu.contains(event.target)) settingsMenu.open = false;
+});
+cancelSettingsButton.addEventListener("click", () => settingsDialog.close());
+resetSettingsButton.addEventListener("click", () => {
+    settingsDraft = defaultSettingsDraft();
+    renderSettingsVoices(settingsDraft);
+    settingsVoice.value = findPreferredVoice(settingsDraft)?.id || "__saved";
+    settingsSpeed.value = String(settingsDraft.speed);
+    openAutomatically.checked = settingsDraft.openAutomatically;
+    settingsError.hidden = true;
+});
+settingsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    settingsError.hidden = true;
+    saveSettingsButton.disabled = true;
+    try {
+        const selected = voices.find(voice => voice.id === settingsVoice.value);
+        const voice = selected ? {
+            voiceId: selected.id, voiceName: selected.name, voiceLang: selected.lang,
+        } : {
+            voiceId: settingsDraft.voiceId, voiceName: settingsDraft.voiceName, voiceLang: settingsDraft.voiceLang,
+        };
+        const response = await fetch("/api/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-read-aloud-token": token },
+            body: JSON.stringify({
+                ...settingsDraft,
+                ...voice,
+                speed: Number(settingsSpeed.value),
+                openAutomatically: openAutomatically.checked,
+            }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Could not save settings (${response.status}).`);
+        savedSettings = result;
+        settingsDraft = { ...savedSettings };
+        voiceManuallyChanged = false;
+        speed.value = String(savedSettings.speed);
+        refreshVoices();
+        settingsDialog.close();
+    } catch (error) {
+        settingsError.textContent = error.message;
+        settingsError.hidden = false;
+    } finally {
+        saveSettingsButton.disabled = false;
+    }
+});
 
 function playFrom(index) {
     if (selectedVoice?.engine.startsWith("windows-")) {
@@ -369,6 +486,7 @@ voiceSelect.addEventListener("change", () => {
     stopPlayback();
     clearAudio();
     selectedVoice = voices.find(voice => voice.id === voiceSelect.value);
+    voiceManuallyChanged = true;
     if (wasPlaying) playFrom(Math.max(0, word));
 });
 includeOnlineVoices.addEventListener("change", () => {
@@ -405,6 +523,13 @@ else if (speech) speech.onvoiceschanged = refreshVoices;
 
 async function connect() {
     if (!token) throw new Error("Missing session access token.");
+    const settingsResponse = await fetch("/api/settings", { headers: { "x-read-aloud-token": token } });
+    const preferences = await settingsResponse.json();
+    if (!settingsResponse.ok) throw new Error(preferences.error || `Could not load settings (${settingsResponse.status}).`);
+    savedSettings = preferences;
+    openSettingsButton.disabled = false;
+    speed.value = String(savedSettings.speed);
+    refreshVoices();
     const response = await fetch("/api/state", { headers: { "x-read-aloud-token": token } });
     if (!response.ok) throw new Error(`Could not load the current answer (${response.status}).`);
     receiveState(await response.json());

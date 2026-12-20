@@ -168,6 +168,12 @@ legacy voice word marks are speech-timed, while newer voice marks are estimated
 from the audio duration. The skip buttons jump ten seconds on that audio timeline,
 clamped to the start or end, regardless of playback speed. Without seekable audio,
 the skip buttons are disabled and playback uses browser-provided local voices.
+Use **Settings → Playback defaults...** to choose a default voice and speed or
+enable **Open after the first completed reply in each chat**. The default voice
+is Microsoft Mark - English (United States) (en-US), and the default speed is 1×.
+Opening the panel never starts playback. Automatic opening is one-time per chat;
+closing the panel does not reopen it. Preferences are stored locally in
+`COPILOT_HOME/extension-data/read-aloud/settings.json` (default `~/.copilot`).
 **Include online voices** is off by default; enabling it adds browser voices marked
 as non-local, which may send answer text to the browser's speech provider. Those
 voices use browser speech timing and are not sent through the local audio endpoint.

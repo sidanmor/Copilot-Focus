@@ -1,16 +1,28 @@
 import { createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
-import manifest from "./extension.json" with { type: "json" };
 import { createAnswerStore, readLatestResponseEvents } from "./answer.mjs";
+import { AutoOpenController } from "./auto-open.mjs";
+import { ReadAloudSettings } from "./preferences.mjs";
 import { startReadAloudServer } from "./server.mjs";
 
+const canvasId = "read-aloud";
+const instanceId = "read-aloud-panel";
+const settings = new ReadAloudSettings();
 let runtime;
 let initializing;
 
 async function createRuntime(session) {
     const store = createAnswerStore();
+    const autoOpen = new AutoOpenController({
+        readSettings: () => settings.read(),
+        openCanvas: () => session.rpc.canvas.open({ canvasId, instanceId, input: {} }),
+    });
     const pending = [];
     let initialized = false;
     function observe(event) {
+        if (event.type === "user.message" && !event.agentId && !event.checkpoint &&
+            !event.data?.isAutopilotContinuation && !event.data?.source?.startsWith("agent")) {
+            autoOpen.requestStarted(store.snapshot().revision);
+        }
         if (initialized) store.observe(event);
         else pending.push(event);
     }
@@ -25,12 +37,12 @@ async function createRuntime(session) {
         });
         pending.length = 0;
         initialized = true;
-        server = await startReadAloudServer(store);
+        server = await startReadAloudServer(store, undefined, settings);
     } catch (error) {
         unsubscribes.forEach(unsubscribe => unsubscribe?.());
         throw error;
     }
-    const value = { sessionId: session.sessionId, store, server };
+    const value = { sessionId: session.sessionId, store, server, autoOpen };
 
     session.on("session.shutdown", async () => {
         try {
@@ -72,17 +84,35 @@ async function getRuntime(session) {
     return value;
 }
 
-const [declaration] = manifest.canvases;
-
-await joinSession({
-    canvases: { definitions: [createCanvas({
-        ...declaration,
-        open: async ({ sessionId, session }) => {
-            if (sessionId !== session.sessionId) {
-                throw new Error("Read aloud belongs to a different conversation.");
-            }
-            const value = await getRuntime(session);
-            return { title: declaration.displayName, url: value.server.url };
-        },
-    })] },
+const canvas = createCanvas({
+    id: canvasId,
+    displayName: "Read aloud",
+    description: "Read the current chat's latest completed answer aloud with synchronized word highlighting, seeking, speed and local or opt-in online voices.",
+    open: async ({ sessionId, session }) => {
+        if (sessionId !== session.sessionId) {
+            throw new Error("Read aloud belongs to a different conversation.");
+        }
+        const value = await getRuntime(session);
+        value.autoOpen.markOpened();
+        return { title: "Read aloud", url: value.server.url };
+    },
+    onClose: async ({ sessionId }) => {
+        if (runtime?.sessionId === sessionId) runtime.autoOpen.markOpened();
+    },
 });
+
+const session = await joinSession({
+    canvases: { definitions: [canvas] },
+    hooks: { handlers: {
+        onAgentStop: async () => {
+            const value = await getRuntime(session);
+            try {
+                await value.autoOpen.onAgentStop(value.store.snapshot().revision);
+            } catch (error) {
+                await session.log(`Read aloud could not open automatically: ${error.message}`, { level: "warning" });
+            }
+        },
+    } },
+});
+
+await getRuntime(session);

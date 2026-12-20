@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createAnswerStore } from "./answer.mjs";
+import { ReadAloudSettings } from "./preferences.mjs";
 import { startReadAloudServer } from "./server.mjs";
 
 test("serves the renderer's imported JavaScript module without an API token", async t => {
@@ -30,6 +34,8 @@ test("serves protected session state and streams answer changes", async t => {
     assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
     const html = await page.text();
     assert.match(html, /Read aloud/);
+    assert.match(html, /Playback defaults/);
+    assert.match(html, /Open after the first completed reply in each chat/);
     assert.match(html, /<select id="speed">[\s\S]*?<option value="1" selected>/);
     assert.match(html, /id="stop"[\s\S]*?id="speed"[\s\S]*?id="voice"/);
     const onlineVoiceToggle = html.match(/<input id="include-online-voices" type="checkbox">/)?.[0];
@@ -65,6 +71,43 @@ test("serves protected session state and streams answer changes", async t => {
     store.set({ id: "next", text: "A newer answer" });
     assert.match(decoder.decode((await reader.read()).value), /A newer answer/);
     await reader.cancel();
+});
+
+test("settings are protected, persisted, and checked against stale drafts", async t => {
+    const directory = await mkdtemp(join(tmpdir(), "read-aloud-settings-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const settings = new ReadAloudSettings(directory);
+    const server = await startReadAloudServer(createAnswerStore(), undefined, settings);
+    t.after(() => server.close());
+    const url = new URL(server.url);
+    const token = url.searchParams.get("token");
+    const headers = { "x-read-aloud-token": token };
+
+    assert.equal((await fetch(new URL("/api/settings", url))).status, 403);
+    const initialResponse = await fetch(new URL("/api/settings", url), { headers });
+    assert.equal(initialResponse.status, 200);
+    const initial = await initialResponse.json();
+    assert.equal(initial.voiceName, "Microsoft Mark - English (United States)");
+    assert.equal(initial.voiceLang, "en-US");
+    assert.equal(initial.openAutomatically, false);
+
+    const savedResponse = await fetch(new URL("/api/settings", url), {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...initial, speed: 1.5, openAutomatically: true }),
+    });
+    assert.equal(savedResponse.status, 200);
+    const saved = await savedResponse.json();
+    assert.equal(saved.revision, 1);
+    assert.equal(saved.speed, 1.5);
+    assert.equal((await new ReadAloudSettings(directory).read()).openAutomatically, true);
+
+    const staleResponse = await fetch(new URL("/api/settings", url), {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(initial),
+    });
+    assert.equal(staleResponse.status, 409);
 });
 
 test("local audio synthesis requires the canvas token and provides word timestamps", async t => {

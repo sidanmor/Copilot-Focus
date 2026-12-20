@@ -89,10 +89,14 @@ instructions; do not enter secrets. Preferences are stored locally under
 1. In the chat you want to hear, open **Canvases → Read aloud**. The canvas
    shows the assistant's updates and final reply for the latest answered request
    in chat order, with Markdown formatting.
-2. Choose a **Voice** and **Speed** (0.5×–2×), then press the **Read aloud**
-   triangle. The highlight follows the spoken word **in the canvas**, not in
-   the chat itself. Press the **Stop** square to stop and keep your place.
-3. Use the **Position** slider to seek by word, or click a word to start reading
+2. Use **Settings → Playback defaults...** to choose a default voice and speed
+   (0.5×–2×), or enable opening the canvas after the first completed reply in
+   each chat. The default voice is Microsoft Mark (English, United States).
+   Choosing **Yes** opens the canvas but does not start playback.
+3. Press the **Read aloud** triangle. The highlight follows the spoken word
+   **in the canvas**, not in the chat itself. Press the **Stop** square to stop
+   and keep your place.
+4. Use the **Position** slider to seek by word, or click a word to start reading
    there. The curved **10** arrows jump back or forward by ten seconds when
    seekable Windows audio is available.
 
