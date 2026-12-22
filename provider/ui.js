@@ -1,5 +1,6 @@
 import { createSuggestionSettingsPanel } from "./settings-ui.js";
 import { createUpdateBanner } from "./update-ui.js";
+import { createFeatureSection } from "./features-ui.js";
 
 const token = new URL(location.href).searchParams.get("token");
 const status = document.querySelector("#status");
@@ -47,6 +48,7 @@ function showError(message) {
     error.textContent = message;
     error.hidden = false;
 }
+const featureSection = createFeatureSection({ request, showError });
 
 function syncControls() {
     regenerate.textContent = latestState?.status === "error" && latestState.canRegenerate ? "Retry" : "Regenerate";
@@ -217,7 +219,7 @@ async function refresh() {
 }
 
 async function poll() {
-    await refresh();
+    await Promise.all([refresh(), featureSection.refresh()]);
     setTimeout(poll, 1200);
 }
 void poll();

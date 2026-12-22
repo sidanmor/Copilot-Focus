@@ -1,13 +1,16 @@
 import { joinSession, createCanvas } from "@microsoft/copilot-sdk/extension";
 import { SuggestionController, readConversationEvents } from "./suggestions.mjs";
-import { generateSuggestions } from "./generate.mjs";
+import { generateFeatures, generateSuggestions } from "./generate.mjs";
 import { startSuggestionServer } from "./server.mjs";
 import { SuggestionSettings } from "./preferences.mjs";
 import { PluginUpdates } from "./updates.mjs";
+import { FeatureController } from "./features.mjs";
+import { readProjectDigest } from "./project.mjs";
 
 const canvasId = "next-prompt-suggestions";
 const instanceId = "next-prompts-panel";
 let controller;
+let features;
 let provider;
 let autoOpen = true;
 let opened = false;
@@ -43,8 +46,23 @@ function initializeController(session) {
             }
         },
     });
+    features = new FeatureController({
+        readProject: async (signal) => {
+            const snapshot = await session.rpc.metadata.snapshot();
+            if (snapshot.isRemote) throw new Error("Feature ideas need a local project folder.");
+            let root = snapshot.workingDirectory;
+            try { root = (await session.rpc.metadata.getWorkingDirectoryContext({ cwd: root })).gitRoot || root; }
+            catch { /* Not a Git repository or Git is unavailable: use the working directory. */ }
+            return readProjectDigest(root, { signal });
+        },
+        generate: generateFeatures,
+        readSettings: () => settings.read(),
+        readActivity: () => session.rpc.metadata.activity(),
+        send: (prompt) => session.send({ prompt }),
+        notify: (message) => session.log(message, { level: "warning" }),
+    });
     // Both canvases use this provider, including retained panels reopened during join.
-    provider = startSuggestionServer({ controller, advertise: true, settings, updates });
+    provider = startSuggestionServer({ controller, features, advertise: true, settings, updates });
     updates.start(message => session.log(message, { level: "warning" }));
     settingsTimer = setInterval(() => {
         void controller.syncSettings().catch(error =>
@@ -124,6 +142,7 @@ session.on("session.shutdown", () => {
     updates.stop();
     clearInterval(settingsTimer);
     controller.dispose();
+    features?.dispose();
     void provider.then(value => value.close()).catch(error =>
         session.log(`Next prompt provider shutdown: ${error.message}`, { level: "warning" }));
 });

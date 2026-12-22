@@ -115,6 +115,34 @@ test("edited Unicode prompts pass through the HTTP endpoint exactly, with length
     assert.deepEqual(sent, [prompt]);
 });
 
+test("feature endpoints require authentication, start generation without sending and 404 when absent", async t => {
+    const { FeatureController } = await import("./features.mjs");
+    const sentFeatures = [];
+    const features = new FeatureController({
+        readProject: async () => ({ name: "demo" }),
+        generate: async () => ({ mission: "Demo.", features: [{ title: "Idea", pitch: "P", value: "V", prompt: "Build idea." }] }),
+        send: async prompt => { sentFeatures.push(prompt); return "id"; },
+        readActivity: async () => ({ hasActiveWork: false }),
+    });
+    const { url, headers, post, sent } = await fixture(t, { features });
+    assert.equal((await fetch(`${url.origin}/api/features`)).status, 403);
+    const initial = await (await fetch(`${url.origin}/api/features`, { headers })).json();
+    assert.equal(initial.status, "idle");
+    assert.equal((await fetch(`${url.origin}/api/features/generate`, post({ revision: initial.revision }, { Origin: "https://example.invalid" }))).status, 403);
+    assert.equal((await fetch(`${url.origin}/api/features/generate`, post({ revision: initial.revision, append: "yes" }))).status, 400);
+    const started = await (await fetch(`${url.origin}/api/features/generate`, post({ revision: initial.revision }))).json();
+    assert.equal(started.status, "reading");
+    await features.generation;
+    const ready = await (await fetch(`${url.origin}/api/features`, { headers })).json();
+    assert.equal(ready.features[0].title, "Idea");
+    assert.equal((await fetch(`${url.origin}/api/features/select`, post({ id: 1 }))).status, 400);
+    assert.equal((await fetch(`${url.origin}/api/features/select`, post({ id: ready.features[0].id, revision: ready.revision }))).status, 200);
+    assert.deepEqual(sentFeatures, ["Build idea."]);
+    assert.deepEqual(sent, [], "feature requests never select prompt cards");
+    const other = await fixture(t);
+    assert.equal((await fetch(`${other.url.origin}/api/features`, { headers: other.headers })).status, 404);
+});
+
 test("serves protected canvas with CSP and allows session-local enable/disable", async (t) => {
     const { url, headers, post, controller } = await fixture(t);
     const page = await fetch(url);

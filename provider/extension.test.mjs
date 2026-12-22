@@ -85,7 +85,7 @@ for (const [retained, autoOpen] of [[false, true], [true, true], [false, false]]
             load(url, context, next) {
                 const sources = {
                     "test:focus-sdk": "export const createCanvas = x => x; export const joinSession = x => globalThis.__focusProviderTest.joinSession(x);",
-                    "test:focus-generate": "export const generateSuggestions = (...args) => globalThis.__focusProviderTest.generate(...args);",
+                    "test:focus-generate": "export const generateSuggestions = (...args) => globalThis.__focusProviderTest.generate(...args); export const generateFeatures = async () => ({ mission: '', features: [] });",
                     "test:focus-server": "export const startSuggestionServer = x => globalThis.__focusProviderTest.startServer(x);",
                 };
                 return sources[url] ? { format: "module", shortCircuit: true, source: sources[url] } : next(url, context);

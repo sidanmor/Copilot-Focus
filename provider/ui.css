@@ -43,3 +43,15 @@ textarea::placeholder { color: var(--muted); }
 #error { padding: 12px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); font-size: var(--text-body-medium, .875rem); }
 .help { margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
 .help summary { padding: 6px 0; cursor: pointer; }
+.features { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+.features header { margin-bottom: 8px; }
+h2 { margin: 0; font-size: var(--text-title-small, 1rem); line-height: var(--leading-title-small, 1.5); font-weight: var(--font-weight-semibold, 600); }
+.features-mission { margin: 8px 0 0; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); overflow-wrap: anywhere; }
+#features-status { margin: 10px 0 12px; color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
+#features { display: grid; gap: 12px; }
+.feature-body { display: grid; gap: 6px; padding: 14px 14px 8px; }
+.feature-body p { margin: 0; overflow-wrap: anywhere; font-size: var(--text-body-medium, .875rem); line-height: var(--leading-body-medium, 1.4285); }
+.feature-value { color: var(--muted); }
+.feature-prompt summary { cursor: pointer; color: var(--muted); font-size: var(--text-body-small, .75rem); line-height: var(--leading-body-small, 1.6666); }
+.feature-prompt .prompt { margin-top: 6px; }
+.feature-card .card-actions .primary { min-height: 28px; padding: 3px 10px; }

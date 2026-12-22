@@ -57,6 +57,10 @@ version 1.1.0 or later before they can show these notices.
    `/next-prompts open`. The panel can also open automatically after a completed answer.
    **Copy** never sends; **Edit** lets you revise before sending.
    **More ideas** adds cards (up to six); **Regenerate** replaces them.
+   Below the prompt cards, **Next features** → **Suggest features** reads a bounded,
+   read-only digest of the chat's project (README, docs, manifests, file tree and key
+   source excerpts), infers its mission and proposes creative, usable new features.
+   **Build it** sends a feature's implementation request; **More features** adds ideas (up to six).
 
 Nothing sends or approves automatically. Native cards send only when you choose;
 Focus's **Use prompt** fallback only fills a draft. Copilot Desktop controls panel

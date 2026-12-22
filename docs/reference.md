@@ -295,6 +295,26 @@ The engine's tool-free worker is separate from Focus's attention model and may
 consume additional Copilot credits. Focus exclusions control attention ranking,
 not the independent native session's Auto setting.
 
+### Next features
+
+The standalone Next prompts canvas has a **Next features** section below the prompt
+cards. It is project-level and on-demand: nothing runs until **Suggest features** is
+clicked, and ideas survive new conversation turns until **New ideas** replaces them.
+
+- The provider resolves the session's working directory (its Git root when
+  available; remote sessions are unsupported) and reads a bounded digest of at most
+  ~42,000 characters: the README, up to four docs, root manifests, a 300-path file
+  tree and heads of up to twelve entry-point sources. Symbolic links, dependency and
+  build folders, binaries, files over 512 KB and secret-like names
+  (`.env`, keys, certificates, `*secret*`, `*credential*`, `.npmrc`) are skipped;
+  test files appear only in the tree.
+- The same tool-free, permission-rejecting worker (using the Suggestion settings
+  model) infers the project's mission and returns up to three features, each with a
+  title, pitch, value and implementation prompt. The digest is data, never
+  instructions. **More features** appends distinct ideas up to six and reuses the digest.
+- **Build it** sends the implementation prompt as you, only when the agent is idle;
+  **Edit** accepts up to 1,500 characters; **Copy** never sends.
+
 ## Continuous attention
 
 The eager user extension elects one monitor using a user-specific loopback TCP
